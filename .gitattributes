@@ -1,0 +1,2 @@
+# Store every text file with LF line endings, whatever machine edits it (Windows or WSL).
+* text=auto eol=lf
