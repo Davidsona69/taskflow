@@ -76,7 +76,11 @@ def list_tasks(done: bool | None = Query(default=None)):
     if done is not None:
         sql += " WHERE done = %s"
         params = (done,)
+<<<<<<< HEAD
     sql += " ORDER BY id DESC"
+=======
+    sql += " ORDER BY title"
+>>>>>>> fix/b
     with cursor() as cur:
         cur.execute(sql, params)
         return [{"id": r[0], "title": r[1], "done": r[2]} for r in cur.fetchall()]
