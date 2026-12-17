@@ -70,14 +70,16 @@ def readyz():
 
 
 @app.get("/tasks")
-def list_tasks():
+def list_tasks(done: bool | None = Query(default=None)):
     sql = "SELECT id, title, done FROM tasks"
     params: tuple = ()
+    if done is not None:
+        sql += " WHERE done = %s"
+        params = (done,)
     sql += " ORDER BY id"
     with cursor() as cur:
         cur.execute(sql, params)
         return [{"id": r[0], "title": r[1], "done": r[2]} for r in cur.fetchall()]
-
 
 @app.post("/tasks", status_code=201)
 def create_task(task: Task):
