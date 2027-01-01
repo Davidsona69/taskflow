@@ -33,16 +33,12 @@ secrets() {
 }
 
 admission() {
-  # A registry of our own, next to the cluster. The machine, the nodes and Kyverno all know it by one name.
-  cluster_up; registry=kind-registry:5000; echo "127.0.0.1 kind-registry" | quiet sudo tee -a /etc/hosts
-  quiet docker run -d --name kind-registry --network kind -p 5000:5000 registry:3
-  for node in $(kind get nodes --name taskflow); do docker exec "$node" sh -c "mkdir -p /etc/containerd/certs.d/$registry && printf '[host.\"http://$registry\"]\n' > /etc/containerd/certs.d/$registry/hosts.toml"; done
-  push() { quiet docker tag "$1" "localhost:5000/$2"; docker push "localhost:5000/$2" 2>>"$OUT/commands.log" | grep -oE 'sha256:[0-9a-f]{64}' | tail -1; }
+  cluster_up; registry_up; registry=$REGISTRY
   OUT=$(realpath "$OUT") REPORT=$(realpath "$REPORT"); good=$(push taskflow:1.0.0 taskflow:good)
   printf 'FROM taskflow:1.0.0\nLABEL changed-by=an-attacker\n' | quiet docker build -t taskflow:evil -; evil=$(push taskflow:evil taskflow:evil)
   cd "$OUT"; export COSIGN_PASSWORD=""; for who in ours theirs; do quiet cosign generate-key-pair --output-key-prefix "$who"; done
   echo '{"mediaType":"application/vnd.dev.sigstore.signingconfig.v0.2+json","rekorTlogConfig":{},"tsaConfig":{}}' >offline.json # no public log: this registry exists for ten minutes
-  sign() { quiet cosign sign --yes --allow-http-registry --allow-insecure-registry --signing-config offline.json --key "$1.key" "$registry/taskflow@$2"; }
+  sign() { quiet cosign sign --yes --allow-http-registry --allow-insecure-registry --signing-config "$OUT/offline.json" --key "$OUT/$1.key" "$registry/taskflow@$2"; }
   check() { cosign verify --allow-http-registry --allow-insecure-registry --insecure-ignore-tlog=true --key "$1.pub" "$registry/taskflow@$2" 2>&1; }
   sign ours "$good"; syft scan taskflow:1.0.0 -q -o cyclonedx-json=sbom.json
   quiet cosign attest --yes --allow-http-registry --allow-insecure-registry --signing-config offline.json --key ours.key --type cyclonedx --predicate sbom.json "$registry/taskflow@$good"
@@ -56,15 +52,18 @@ admission() {
   # The same policy as on main, but with our lab key, because the lab's images are not signed by the pipeline.
   sed -e "s#ghcr.io/davidsona69/taskflow\*#$registry/taskflow*#" -e '/keyless:/,/subject:/d' deploy/policies/signed-images.yaml | awk -v key="$OUT/ours.pub" '{print} /^      cosign:/ {print "        ctlog: { insecureIgnoreTlog: true, insecureIgnoreSCT: true }\n        key:\n          data: |"; while ((getline line < key) > 0) print "            " line}' >"$OUT/signed-images.yaml"
   quiet kubectl apply -f "$OUT/signed-images.yaml"
-  for _ in $(seq 40); do kubectl run probe --image=nginx:latest --dry-run=server 2>&1 | grep -q disallow-latest && break; sleep 3; done
+  for _ in $(seq 40); do kubectl run probe --image=nginx:latest --dry-run=server 2>&1 | grep -q pod-baseline && break; sleep 3; done
   say ""; say "## Step 14.5: what the cluster refuses"; say ""
   refused() { { kubectl "$@" 2>&1 || true; } | grep -vE '^(Warning|W[0-9])' | tr '\n' ' ' | fold -w 150 | head -6; }
   say "\`kubectl run bad --image=nginx:latest\`:"; code "$(refused run bad --image=nginx:latest --dry-run=server)"
-  say "\`kubectl run bad --image=nginx\`, without a tag, which means the same:"; code "$(refused run bad --image=nginx --dry-run=server)"
   pod() { # name, image, extra JSON for the container
     echo '{"apiVersion":"v1","kind":"Pod","metadata":{"name":"'"$1"'","labels":{"app":"'"${APP:-$1}"'"}},"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":10001},"containers":[{"name":"c","image":"'"$2"'","command":["sleep","600"],"resources":{"limits":{"memory":"64Mi"}}'"${3:-}"'}]}}'
   }
   try() { pod "$@" >"$OUT/pod.json"; refused create -n "${NS:-default}" -f "$OUT/pod.json"; }
+  say "It stops at the first rule that is broken. So here are pods that break only one:"; say ""
+  say "An image called \`nginx:latest\`:"; code "$(try latest nginx:latest)"
+  say "An image called \`nginx\`. Without a tag, that means the same:"; code "$(try no-tag nginx)"
+  say "No memory limit:"; code "$(pod hungry nginx:1.29 | sed 's/,"resources":{[^}]*}}//' >"$OUT/pod.json"; refused create -f "$OUT/pod.json")"
   say "Our own image, signed:"; code "$(try signed "$registry/taskflow@$good")"
   say "The same image, changed by someone, unsigned:"; code "$(try unsigned "$registry/taskflow@$evil")"
   sign theirs "$evil"; say "The changed image, signed with somebody else's key:"; code "$(try stranger "$registry/taskflow@$evil")"

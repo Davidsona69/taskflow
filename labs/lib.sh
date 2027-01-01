@@ -66,3 +66,16 @@ targets_up() { # waits until Prometheus reads this many TaskFlow pods
   for _ in $(seq 100); do [ "$(number 'count(up{namespace="default",pod!=""} == 1)')" != "$1" ] || return 0; sleep 3; done
   say "Prometheus did not find $1 pods within 5 minutes."; return 1
 }
+
+# ---- an image registry of our own, from Session 14 on ----
+# The name ends in ".local" on purpose: then every program knows that it speaks plain HTTP. Kyverno 1.20 forgets the
+# setting for that while it reads signatures, and would report a signed image as unsigned.
+REGISTRY=registry.local:5000
+registry_up() { # the machine, the nodes and the programs in the cluster all know it by one name
+  echo "127.0.0.1 registry.local" | quiet sudo tee -a /etc/hosts
+  quiet docker run -d --name registry.local --network kind -p 5000:5000 registry:3
+  for node in $(kind get nodes --name taskflow); do docker exec "$node" sh -c "mkdir -p /etc/containerd/certs.d/$REGISTRY && printf '[host.\"http://$REGISTRY\"]\n' > /etc/containerd/certs.d/$REGISTRY/hosts.toml"; done
+}
+push() { # local image, name in the registry: prints the digest
+  quiet docker tag "$1" "localhost:5000/$2"; docker push "localhost:5000/$2" 2>>"$OUT/commands.log" | grep -oE 'sha256:[0-9a-f]{64}' | tail -1
+}
