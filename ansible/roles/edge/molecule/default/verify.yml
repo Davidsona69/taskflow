@@ -1,0 +1,11 @@
+- name: Check the result from the outside, not the files
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Ask the proxy for its health
+      ansible.builtin.uri: { url: "http://localhost/healthz", return_content: true }
+      register: health
+      failed_when: health.status != 200 or health.content != "ok\n"
+
+    - name: Ask for a page while TaskFlow is not there
+      ansible.builtin.uri: { url: "http://localhost/tasks", status_code: 502 }

@@ -1,0 +1,3 @@
+- name: Apply the role
+  hosts: all
+  roles: [edge]

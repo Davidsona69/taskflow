@@ -1,0 +1,16 @@
+# Tests the role in a throwaway container: apply it, apply it again (nothing may change), then check the result.
+driver: { name: docker }
+platforms:
+  - name: edge-test
+    image: geerlingguy/docker-ubuntu2404-ansible:latest
+    pre_build_image: true
+    command: ""
+    privileged: true
+    cgroupns_mode: host
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw"]
+provisioner:
+  name: ansible
+  inventory: { group_vars: { all: { edge_upstream_host: 127.0.0.1 } } }
+verifier: { name: ansible }
+scenario:
+  test_sequence: [create, converge, idempotence, verify, destroy]

@@ -1,0 +1,30 @@
+- name: Ensure nginx is installed
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Remove the default site, which also wants to answer on port 80
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+
+# Our file is only one piece of nginx's configuration, so nginx can't check it alone. The check wraps it in a
+# small complete configuration. %s is the new file, before it replaces the old one.
+- name: Deploy the reverse proxy configuration, never a broken one
+  ansible.builtin.template:
+    src: proxy.conf.j2
+    dest: /etc/nginx/conf.d/taskflow.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: sh -c 'echo "events {} http { include %s; }" > /run/nginx-check.conf && nginx -t -c /run/nginx-check.conf'
+  notify: Reload nginx
+
+- name: Ensure nginx is running and starts with the machine
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

@@ -1,0 +1,5 @@
+# Anyone using this role can override these.
+edge_upstream_host: taskflow
+edge_upstream_port: 8000
+edge_connect_timeout: 2s
+edge_read_timeout: 10s
