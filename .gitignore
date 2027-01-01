@@ -18,3 +18,9 @@ htmlcov/
 .DS_Store
 Thumbs.db
 lab-results/
+
+# Terraform: state can hold secrets in plain text, and plans can too
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
