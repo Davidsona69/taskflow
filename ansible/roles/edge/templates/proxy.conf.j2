@@ -1,0 +1,18 @@
+# Managed by Ansible. Changes made here by hand are overwritten.
+upstream taskflow {
+    server {{ edge_upstream_host }}:{{ edge_upstream_port }} max_fails=3 fail_timeout=10s;
+    keepalive 32;
+}
+server {
+    listen 80 default_server;
+    location /healthz { access_log off; return 200 "ok\n"; }
+    location / {
+        proxy_pass http://taskflow;
+        proxy_http_version 1.1;          # without these two lines, keepalive above does nothing
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_connect_timeout {{ edge_connect_timeout }};
+        proxy_read_timeout {{ edge_read_timeout }};
+    }
+}

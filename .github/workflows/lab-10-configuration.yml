@@ -1,0 +1,36 @@
+# Runs the Session 10 experiments on GitHub's machines. Start it by hand, or push to lab/session-10.
+name: lab 10 configuration
+
+on:
+  workflow_dispatch:
+  push: { branches: [lab/session-10] }
+  pull_request: { paths: ["ansible/**", "packer/**"] } # TC 10.2: the role is tested on every change
+
+permissions:
+  contents: read
+
+jobs:
+  experiments:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { part: [hosts, images, role] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: ansible/requirements.txt }
+      - run: pip install -q -r ansible/requirements.txt && ansible-galaxy collection install community.docker ansible.posix
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+        if: matrix.part == 'images'
+        with: { version: 1.16.3 }
+      - run: labs/session-10/run.sh ${{ matrix.part }}
+      - if: always()
+        run: cat "lab-results/session-10/${{ matrix.part }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: tail -60 lab-results/session-10/commands.log; tail -60 lab-results/session-10/molecule.txt || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "session-10-${{ matrix.part }}", path: lab-results/session-10 }

@@ -1,0 +1,43 @@
+# Bakes the same Ansible role into an image. A host made from it is never configured again, only replaced.
+packer {
+  required_plugins {
+    docker  = { version = "~> 1.1", source = "github.com/hashicorp/docker" }
+    ansible = { version = "~> 1.1", source = "github.com/hashicorp/ansible" }
+  }
+}
+
+variable "version" { default = "1.0.0" }
+variable "read_timeout" { default = "10s" }
+
+source "docker" "ubuntu" {
+  image  = "ubuntu:24.04"
+  commit = true
+  # On the lab's network, so nginx can look up "taskflow" when it checks its configuration.
+  run_command = ["-d", "-i", "-t", "--name=edge-bake", "--network=labnet", "--entrypoint=/bin/sh", "--", "{{.Image}}"]
+  changes     = ["EXPOSE 80", "ENTRYPOINT []", "CMD [\"nginx\", \"-g\", \"daemon off;\"]"]
+}
+
+build {
+  name    = "taskflow-edge"
+  sources = ["source.docker.ubuntu"]
+
+  provisioner "shell" {
+    inline = ["apt-get update -qq", "apt-get install -y -qq python3 > /dev/null"]
+  }
+  provisioner "ansible" {
+    playbook_file = "../ansible/site.yml"
+    groups        = ["web"]
+    extra_arguments = [
+      "--extra-vars",
+      "ansible_connection=docker ansible_host=edge-bake ansible_user=root edge_read_timeout=${var.read_timeout}",
+    ]
+    ansible_env_vars = ["ANSIBLE_ROLES_PATH=../ansible/roles"]
+  }
+  provisioner "shell" {
+    inline = ["service nginx stop", "apt-get clean", "rm -rf /var/lib/apt/lists/*"]
+  }
+  post-processor "docker-tag" {
+    repository = "taskflow-edge"
+    tags       = [var.version]
+  }
+}
