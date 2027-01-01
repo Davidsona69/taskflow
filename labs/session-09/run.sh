@@ -28,6 +28,7 @@ spec:
   template:
     metadata: { labels: { pod: $1, app: $4 } }
     spec:
+      terminationGracePeriodSeconds: 1
       containers:
         - name: web
           image: taskflow:1.0.0
@@ -74,7 +75,7 @@ tls() {
   say "That is $((($(awk '{printf "%.0f", $2}' "$OUT/metric.txt" | head -1) - $(date +%s)) / 86400)) days from now."
   mkdir -p "$OUT/rules"; yq .spec deploy/monitoring/certificates.yaml >"$OUT/rules/rules.yaml"
   cp deploy/monitoring/certificates.test.yaml "$OUT/rules/"
-  say ""; say "The alert rule, tested with 20 and 22 days left:"; code "$(docker run --rm -v "$OUT_ABS/rules:/r" -w /r --entrypoint promtool prom/prometheus:v3.5.0 test rules certificates.test.yaml 2>&1)"
+  say ""; say "The alert rule, tested with 20 and 22 days left:"; code "$(docker run -q --rm -v "$OUT_ABS/rules:/r" -w /r --entrypoint promtool prom/prometheus:v3.5.0 test rules certificates.test.yaml 2>&1)"
   say "### Step 9.5: finding a fault, one hop at a time"
   quiet kubectl patch service taskflow --type=merge -p '{"spec":{"selector":{"app":"taskflwo"}}}'; sleep 4
   say "The Service's selector was misspelled on purpose. Users see: $(ask -k -o /dev/null -w '%{http_code}' "https://$HOST:8443/healthz")"; say ""
@@ -91,12 +92,16 @@ ready_taskflow() { kubectl get endpointslices -l kubernetes.io/service-name=task
 
 calls() { kubectl get pods -l "app=$1" -o name | while read -r pod; do kubectl exec "$pod" -- python -c 'import urllib.request as u; print(u.urlopen("http://localhost:8000/count").read().decode())'; done | awk '{s += $1} END {print s + 0}'; }
 storm() { # label, attempts, slow copies, good copies
-  quiet kubectl delete deployment slow good --ignore-not-found --wait=true
+  # Pods of the previous round answer "how often were you called" too, so they must be gone first.
+  quiet kubectl delete deployment slow good --ignore-not-found --cascade=foreground --timeout=90s
+  until [ -z "$(kubectl get pods -l app=storm -o name)" ]; do sleep 1; done
   [ "$4" = 0 ] || backend good 0 "$4" storm; backend slow 5 "$3" storm
   rule storm / storm "\"nginx.ingress.kubernetes.io/proxy-read-timeout\": \"1\", \"nginx.ingress.kubernetes.io/proxy-next-upstream\": \"error timeout\", \"nginx.ingress.kubernetes.io/proxy-next-upstream-tries\": \"$2\""
   sleep 5
   seq 60 | xargs -P 20 -I{} curl -s -m 30 -o /dev/null -w '%{http_code} %{time_total}\n' -H "Host: $HOST" http://127.0.0.1:8080/ >"$OUT/storm.txt"
-  say "| $1 | $2 | 60 | $(calls storm) | $(grep -c '^200' "$OUT/storm.txt" || true) | $(awk '{print $2}' "$OUT/storm.txt" | sort -n | tail -1) |"
+  received=$(calls storm)
+  [ "$received" -ge 60 ] && [ "$received" -le $((60 * $2)) ] || { say "Impossible count: 60 requests with $2 attempts cannot arrive $received times."; exit 1; }
+  say "| $1 | $2 | 60 | $received | $(grep -c '^200' "$OUT/storm.txt" || true) | $(awk '{print $2}' "$OUT/storm.txt" | sort -n | tail -1) |"
 }
 retries() {
   ingress_cluster
