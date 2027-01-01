@@ -48,13 +48,14 @@ state() {
   say "What applying that plan does:"; code "$(terraform apply -auto-approve tfplan 2>&1 | grep -E 'Error|already|Apply complete' | head -4)"
   quiet terraform state rm "$ADDRESS" || true
   quiet terraform import "$ADDRESS" "$BUCKET"
-  say "After \`terraform import\`: $(changes)"; say ""
+  say "After \`terraform import\` the bucket is known again. But the failed apply had already removed its settings, so the plan puts them back:"; code "$(changes)"
+  quiet terraform apply -auto-approve; say "After applying that: $(changes)"; say ""
   say "### A lock left behind by a killed process"
   sed -i 's/= 7$/= 8/' main.tf
   (sleep 60 | terraform apply >"$OUT/waiting.txt" 2>&1) & sleep 12
   pkill -9 -x terraform || true; sleep 1
-  code "$(terraform plan 2>&1 | grep -vE '^\s*$|^╷|^╵' | cut -c1-120 | head -14)"
-  id=$(terraform plan 2>&1 | grep -oE 'ID: +[0-9a-f-]+' | awk '{print $2}')
+  code "$( (terraform plan 2>&1 || true) | grep -vE '^\s*$|^╷|^╵' | cut -c1-120 | head -14)"
+  id=$(terraform plan 2>&1 | grep -oE '  ID: +[0-9a-f-]+' | awk '{print $2}' || true)
   code "$(terraform force-unlock -force "$id" 2>&1 | head -2)"
   say "Afterwards the plan works again and would: $(changes)"; say ""
   say "### The state file is lost"
@@ -80,8 +81,8 @@ module() {
   say "| Who | Next plan |"; say "|---|---|"
   for who in pinned unpinned; do cd "$copy/$who"; quiet terraform init -upgrade; say "| $who | $(changes | paste -sd' ') |"; done
   # The provider's fingerprints for both of our systems, to commit next to the code
-  cd "$ROOT/infra/environments/dev"; quiet terraform providers lock -platform=linux_amd64 -platform=windows_amd64; cp .terraform.lock.hcl "$OUT/terraform.lock.hcl"
-  docker run --rm -v "$ROOT/infra/modules/artifact-store:/m" quay.io/terraform-docs/terraform-docs:0.20.0 markdown table --output-file README.md --output-mode inject /m >>"$OUT/commands.log" 2>&1; cp "$ROOT/infra/modules/artifact-store/README.md" "$OUT/README.module.md"
+  cd "$ROOT/infra/environments/dev"; quiet terraform init; quiet terraform providers lock -platform=linux_amd64 -platform=windows_amd64; cp .terraform.lock.hcl "$OUT/terraform.lock.hcl"
+  docker run --rm --user "$(id -u)" -v "$ROOT/infra/modules/artifact-store:/m" quay.io/terraform-docs/terraform-docs:0.20.0 markdown table --output-file README.md --output-mode inject /m >>"$OUT/commands.log" 2>&1; cp "$ROOT/infra/modules/artifact-store/README.md" "$OUT/README.module.md"
 }
 
 "$PART"
