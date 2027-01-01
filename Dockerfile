@@ -6,7 +6,7 @@ WORKDIR /app
 # Dependencies change rarely and source changes often, so the slow step comes first and stays cached.
 COPY requirements.txt .
 # SOURCE_DATE_EPOCH keeps the install time out of Python's compiled files, so two builds can match.
-RUN SOURCE_DATE_EPOCH=0 pip install --target /deps -r requirements.txt
+RUN SOURCE_DATE_EPOCH=0 PYTHONHASHSEED=0 pip install --target /deps -r requirements.txt
 
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONPATH=/deps

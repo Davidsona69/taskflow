@@ -47,6 +47,10 @@ jobs:
           docker buildx build -q --no-cache --provenance=false -o type=oci,dest=fixed.tar,rewrite-timestamp=true .
           mkdir result
           for kind in plain fixed; do digest $kind.tar > result/$kind.digest; layers $kind.tar > result/$kind.layers; done
+          # A fingerprint of every file in the dependency layer, to name whatever still differs.
+          blob=$(tail -2 result/fixed.layers | head -1); mkdir deps
+          tar -xOf fixed.tar "blobs/${blob/://}" | tar -xz -C deps
+          (cd deps && find . -type f -print0 | sort -z | xargs -0 sha256sum) > result/deps.files
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "build-${{ matrix.machine }}", path: result }
 
@@ -69,4 +73,7 @@ jobs:
               differ=$(paste build-1/$kind.layers build-2/$kind.layers | awk '$1 != $2 { printf "%s%d", s, NR; s=", " }')
               echo "| $kind | $one | $two | $same | ${differ:-none} |"
             done
+            echo
+            echo "Files that differ in the dependency layer: $(diff build-1/deps.files build-2/deps.files | grep -c '^<' || true)"
+            echo '```'; diff build-1/deps.files build-2/deps.files | grep '^<' | awk '{print $3}' | head -20 || true; echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
