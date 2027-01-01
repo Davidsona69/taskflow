@@ -153,16 +153,19 @@ canary() {
   yq -i '.canary += {"pause": "60s", "interval": "20s", "window": "1m"} | .ingress.host = "'$HOST'" | .ingress.tls.enabled = false' deploy/config-repo/environments/prod/values.yaml
   ENVS=prod INGRESS=true CANARY=true argocd_up; git checkout -q deploy/config-repo
   rollout() { kubectl get rollout/taskflow -n prod -o json; }
+  begun() { hash=$(rollout | jq -r .status.stableRS); since=$(date +%s); until [ "$(rollout | jq -r .status.currentPodHash)" != "$hash" ]; do sleep 1; limit "the release did not start"; done; since=$(date +%s); }
   follow() { # version: watches until the release is finished or stopped
-    top=0; since=$(date +%s); hash=$(rollout | jq -r .status.stableRS); until [ "$(rollout | jq -r .status.currentPodHash)" != "$hash" ]; do sleep 1; limit "the release did not start"; done
+    top=0
     while :; do
       now=$(rollout); phase=$(jq -r .status.phase <<<"$now"); weight=$(jq -r '.status.canary.weights.canary.weight // 0' <<<"$now"); [ "$weight" -le $top ] || { top=$weight; path="$path $weight% at $(($(date +%s) - since)) s,"; }
       [ "$phase" = Degraded ] && break; [ "$phase" = Healthy ] && [ "$(jq -r .status.stableRS <<<"$now")" != "$hash" ] && break; sleep 1; limit "the release never ended"
     done; ended=$(($(date +%s) - since))
   }
   attempt() { # version, what is in it
-    path=""; settled taskflow-prod; SCRIPT=steady.js load_start "load-$1" 30 "${3}s" http://ingress-nginx-controller.ingress-nginx.svc/tasks HOST=$HOST; sleep 5
-    release prod "$1"; follow "$1"; [ -z "${4:-}" ] || $4; result=$(load_result "load-$1")
+    # The users come when the release begins, however long the commit took to get there. Without users there is
+    # nothing to judge, and then the release waits for a person.
+    path=""; settled taskflow-prod; release prod "$1"; begun; SCRIPT=steady.js load_start "load-$1" 30 "${3}s" http://ingress-nginx-controller.ingress-nginx.svc/tasks HOST=$HOST
+    follow "$1"; [ -z "${4:-}" ] || $4; result=$(load_result "load-$1")
     why=$(kubectl get analysisrun -n prod --sort-by=.metadata.creationTimestamp -o json | jq -r '.items[-1].status | "\(.phase). " + ([.metricResults[] | "\(.name): \([.measurements[].value] | join(" "))"] | join("; "))')
     say "### $2"; say ""; say "| | |"; say "|---|---|"
     say "| The release ended | **$phase** after $ended s |"; say "| Share of users on the new version |$path highest $top% |"
