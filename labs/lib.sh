@@ -39,8 +39,8 @@ load_start() { # name, requests a second, duration, url, extra k6 settings as NA
   quiet kubectl run "$name" --image=grafana/k6:2.4.0 --restart=Never --overrides='{"spec":{"nodeSelector":{"kubernetes.io/hostname":"taskflow-control-plane"},"tolerations":[{"operator":"Exists"}],"containers":[{"name":"'$name'","image":"grafana/k6:2.4.0","args":["run","--quiet","/scripts/'"${SCRIPT:-steady.js}"'"],"env":['$env'],"volumeMounts":[{"name":"s","mountPath":"/scripts"}]}],"volumes":[{"name":"s","configMap":{"name":"k6-script"}}]}}'
   quiet kubectl wait --for=condition=Ready "pod/$name" --timeout=90s
 }
-load_result() { # name: waits for the load to finish and prints its JSON line
-  quiet kubectl wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$1" --timeout=600s
+load_result() { # name, longest wait: waits for the load to finish and prints its JSON line
+  quiet kubectl wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$1" --timeout="${2:-600s}"
   kubectl logs "$1" | grep '^{' | tail -1
 }
 

@@ -23,7 +23,7 @@ cost() {
     --set opencost.prometheus.internal.enabled=false --set opencost.prometheus.external.enabled=true --set opencost.prometheus.external.url=http://monitoring-kube-prometheus-prometheus.monitoring:9090 \
     --set opencost.metrics.serviceMonitor.enabled=true --set opencost.metrics.serviceMonitor.additionalLabels.release=monitoring --set opencost.ui.enabled=false --wait --timeout 4m
   say "## Steps 16.1 and 16.2: what does it cost, and where is the waste?"; say ""; say "A day of work squeezed into 16 minutes, with 3 API copies and 2 workers."; say ""
-  SCRIPT=day.js load_start before 1 1s http://taskflow; before=$(load_result before); sleep 20; measure before 16m
+  SCRIPT=day.js load_start before 1 1s http://taskflow; before=$(load_result before 1200s); sleep 20; measure before 16m
   say "### OpenCost, the last 20 minutes, in US dollars with its own example prices"; say ""
   say "| Namespace | CPU | Memory | Together | CPU used of what was asked for | Memory used |"; say "|---|---|---|---|---|---|"
   kubectl get --raw "/api/v1/namespaces/opencost/services/opencost:9003/proxy/allocation/compute?window=20m&aggregate=namespace" >"$OUT/opencost.json"
@@ -45,7 +45,7 @@ cost() {
   resources() { awk -v n="$1" '$1 == n {printf "{\"requests\":{\"cpu\":\"%sm\",\"memory\":\"%sMi\"},\"limits\":{\"memory\":\"%sMi\"}}", $2, $3, $4}' "$OUT/new.txt"; }
   for pair in statefulset/postgres:postgres deployment/redis:redis; do quiet kubectl patch "${pair%:*}" -p '{"spec":{"template":{"spec":{"containers":[{"name":"'"${pair#*:}"'","resources":'"$(resources "${pair#*:}")"'}]}}}}'; quiet kubectl rollout status "${pair%:*}" --timeout=180s; done
   taskflow_up --set autoscaling.enabled=false --set-json "resources=$(resources api)" --set-json "worker.resources=$(resources worker)"; targets_up 5; sleep 60
-  SCRIPT=day.js load_start after 1 1s http://taskflow; after=$(load_result after); sleep 20
+  SCRIPT=day.js load_start after 1 1s http://taskflow; after=$(load_result after 1200s); sleep 20
   say ""; say "| The same day again | Before | After |"; say "|---|---|---|"
   say "| CPU asked for by all copies | $cpu_before cores | $(total cpu) cores |"; say "| Memory asked for | $(awk -v b="$memory_before" 'BEGIN {printf "%.0f", b / 1048576}') MB | $(total memory | awk '{printf "%.0f", $1 / 1048576}') MB |"
   say "| Requests | $(jq .total <<<"$before") | $(jq .total <<<"$after") |"; say "| Failed | $(jq .failed <<<"$before") | $(jq .failed <<<"$after") |"
