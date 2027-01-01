@@ -1,0 +1,18 @@
+# TC 9.1. Certificates last 90 days and are renewed when 30 are left. At 21 days, renewal has been failing for
+# 9 days, and someone still has three weeks to repair it during working hours. At 2 days it would be an emergency.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: certificates
+  labels: { release: monitoring }
+spec:
+  groups:
+    - name: certificates
+      rules:
+        - alert: CertificateExpiresSoon
+          expr: (certmanager_certificate_expiration_timestamp_seconds - time()) / 86400 < 21
+          for: 1h
+          labels: { severity: ticket }
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.name }} expires in {{ $value | printf \"%.0f\" }} days"
+            action: "Renewal should have happened at 30 days. Start with: kubectl describe certificate -n {{ $labels.namespace }} {{ $labels.name }}"

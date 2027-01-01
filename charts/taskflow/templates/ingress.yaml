@@ -4,6 +4,14 @@ kind: Ingress
 metadata:
   name: {{ .Release.Name }}
   labels: {{- include "taskflow.labels" . | nindent 4 }}
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: {{ .Values.ingress.connectTimeout | quote }}
+    nginx.ingress.kubernetes.io/proxy-read-timeout: {{ .Values.ingress.readTimeout | quote }}
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
+    nginx.ingress.kubernetes.io/proxy-next-upstream-tries: {{ .Values.ingress.attempts | quote }}
+    {{- if .Values.ingress.tls.enabled }}
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.issuer }}
+    {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   {{- if .Values.ingress.tls.enabled }}
