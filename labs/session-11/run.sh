@@ -89,16 +89,18 @@ scaling() {
   quiet kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.2/components.yaml
   quiet kubectl -n kube-system patch deployment metrics-server --type=json -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
   quiet helm install adapter oci://ghcr.io/prometheus-community/charts/prometheus-adapter --version 5.5.0 -n monitoring -f deploy/monitoring/adapter.yaml --wait --timeout 3m
-  say "## TC 6.1: scaling on CPU, or on requests"; say ""; say "300 requests a second for 150 seconds, starting from 3 copies. Limits: 70% CPU, or 50 requests a second for each copy."; say ""
-  say "| Scaled on | Copies after 30 s | 60 s | 90 s | 120 s | 150 s | 95% answered within (ms) | Failed |"; say "|---|---|---|---|---|---|---|---|"
-  for metric in cpu requests; do
-    if [ $metric = cpu ]; then m='{"type":"Resource","resource":{"name":"cpu","target":{"type":"Utilization","averageUtilization":70}}}'; else m='{"type":"Pods","pods":{"metric":{"name":"http_requests_per_second"},"target":{"type":"AverageValue","averageValue":"50"}}}'; fi
-    quiet kubectl scale deployment/taskflow --replicas=3; quiet kubectl rollout status deployment/taskflow --timeout=90s; sleep 20
+  say "## TC 6.1: scaling on CPU, or on requests"; say ""; say "120 requests a second for 150 seconds, starting from 3 copies. Limits: 70% CPU, or 20 requests a second for each copy, so 6 copies are right. Measured twice, in turn, because other programs on the machine also cost CPU time."; say ""
+  say "| Scaled on | Copies wanted after 30 s | 60 s | 90 s | 120 s | 150 s | 95% answered within (ms) | Failed |"; say "|---|---|---|---|---|---|---|---|"
+  n=0
+  for metric in cpu requests requests cpu; do
+    n=$((n + 1))
+    if [ $metric = cpu ]; then m='{"type":"Resource","resource":{"name":"cpu","target":{"type":"Utilization","averageUtilization":70}}}'; else m='{"type":"Pods","pods":{"metric":{"name":"http_requests_per_second"},"target":{"type":"AverageValue","averageValue":"20"}}}'; fi
+    quiet kubectl scale deployment/taskflow --replicas=3; quiet kubectl rollout status deployment/taskflow --timeout=90s; sleep 75 # until the last minute holds no old load
     echo '{"apiVersion":"autoscaling/v2","kind":"HorizontalPodAutoscaler","metadata":{"name":"taskflow"},"spec":{"scaleTargetRef":{"apiVersion":"apps/v1","kind":"Deployment","name":"taskflow"},"minReplicas":3,"maxReplicas":12,"metrics":['$m'],"behavior":{"scaleUp":{"stabilizationWindowSeconds":0}}}}' | quiet kubectl apply -f -
     until kubectl get hpa taskflow -o jsonpath='{.status.conditions[?(@.type=="ScalingActive")].status}' | grep -q True; do sleep 3; done
-    load_start "load-$metric" 300 150s http://taskflow/tasks; start=$SECONDS; copies=""
-    for t in 30 60 90 120 148; do while [ $((SECONDS - start)) -lt $t ]; do sleep 1; done; copies="$copies $(ready_endpoints) |"; done
-    result=$(load_result "load-$metric"); say "| $metric |$copies $(jq .p95_ms <<<"$result") | $(jq .not_200 <<<"$result") |"
+    load_start "load-$n" 120 150s http://taskflow/tasks; start=$SECONDS; copies=""
+    for t in 30 60 90 120 148; do while [ $((SECONDS - start)) -lt $t ]; do sleep 1; done; copies="$copies $(kubectl get hpa taskflow -o jsonpath='{.status.desiredReplicas}') |"; done
+    result=$(load_result "load-$n"); say "| $metric |$copies $(jq .p95_ms <<<"$result") | $(jq .not_200 <<<"$result") |"
     quiet kubectl delete hpa taskflow
   done
 }
