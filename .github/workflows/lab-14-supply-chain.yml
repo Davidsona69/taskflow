@@ -1,0 +1,38 @@
+# Runs the Session 14 experiments on GitHub's machines. Start it by hand, or push to lab/session-14.
+name: lab 14 supply chain
+
+on:
+  workflow_dispatch:
+  push: { branches: [lab/session-14] }
+
+permissions:
+  contents: read
+
+jobs:
+  experiments:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { part: [secrets, admission, cve] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with: { version: v0.33.0, install_only: true }
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with: { version: v3.22.2 }
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        id: syft
+      - env: { SYFT: "${{ steps.syft.outputs.cmd }}" }
+        run: dirname "$SYFT" >> "$GITHUB_PATH"
+      - run: labs/session-14/run.sh ${{ matrix.part }}
+      - if: always()
+        run: cat "lab-results/session-14/${{ matrix.part }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: tail -40 lab-results/session-14/commands.log; kubectl get pods -A || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "session-14-${{ matrix.part }}", path: lab-results/session-14 }

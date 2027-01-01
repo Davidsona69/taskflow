@@ -10,7 +10,6 @@ again next time, so each step must be safe to repeat.
 
 import json
 import logging
-import os
 import re
 import sys
 import time
@@ -18,6 +17,8 @@ from pathlib import Path
 
 import psycopg2
 from psycopg2.errors import LockNotAvailable
+
+from src import database
 
 MIGRATIONS = Path(__file__).parent.parent / "migrations"
 ONE_AT_A_TIME = (
@@ -87,5 +88,5 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if sys.argv[1:] not in (["before"], ["after"]):
         sys.exit(__doc__)
-    run(sys.argv[1], os.environ["DATABASE_URL"])
+    run(sys.argv[1], database.dsn())
     log.info(json.dumps({"event": "database_up_to_date", "when": sys.argv[1]}))

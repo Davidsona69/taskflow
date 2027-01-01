@@ -57,7 +57,7 @@ YML
 tls() {
   ingress_cluster
   quiet helm install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.22.0 -n cert-manager --create-namespace --set crds.enabled=true --wait --timeout 3m
-  quiet kubectl apply -f deploy/base/issuer.yaml -f deploy/base/datastores.yaml
+  quiet scripts/create-secrets.sh; quiet kubectl apply -f deploy/base/issuer.yaml -f deploy/base/datastores.yaml
   quiet kubectl rollout status statefulset/postgres --timeout=180s
   quiet helm upgrade --install taskflow charts/taskflow --set image.repository=taskflow --set ingress.tls.enabled=true --atomic --timeout 3m
   quiet kubectl wait --for=condition=Ready certificate/taskflow-tls --timeout=90s
