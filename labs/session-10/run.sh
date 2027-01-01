@@ -2,8 +2,9 @@
 # Session 10 experiments.  Usage: run.sh hosts | images | role   (needs docker, ansible, molecule and packer)
 PART=${1:?say which part: hosts, images or role}
 LAB=session-10
+OUT=$(cd "$(dirname "$0")/../.." && pwd)/lab-results/$LAB
 source "$(dirname "$0")/../lib.sh"
-ROOT=$PWD LOG=$PWD/$OUT/commands.log
+ROOT=$PWD LOG=$OUT/commands.log
 export ANSIBLE_NOCOLOR=1 ANSIBLE_CONFIG=$ROOT/ansible/ansible.cfg
 
 backend_up() { # something for the proxy to talk to, under the name "taskflow"
@@ -17,7 +18,7 @@ hosts_up() { # two fresh servers that only offer SSH
   for n in 1 2; do docker run -d --name "web$n" --hostname "web$n" --network labnet -p "808$n:80" -p "222$n:22" lab-host >/dev/null; done
   sleep 2
 }
-play() { (cd "$ROOT/ansible" && ansible-playbook site.yml "$@" 2>&1 | tee -a "$LOG" "$ROOT/$OUT/last.txt" >/dev/null; exit "${PIPESTATUS[0]}"); }
+play() { (cd "$ROOT/ansible" && ansible-playbook site.yml "$@" 2>&1 | tee -a "$LOG" "$OUT/last.txt" >/dev/null; exit "${PIPESTATUS[0]}"); }
 recap() { : >"$OUT/last.txt"; play "$@" || true; grep 'changed=' "$OUT/last.txt" | awk '{print $1, $3, $4, $6}'; }
 page() { curl -s -m 5 "http://127.0.0.1:$1$2"; }
 took() { local start; start=$(date +%s%N); "$@" >>"$LOG" 2>&1; echo $((($(date +%s%N) - start) / 1000000000)); }
