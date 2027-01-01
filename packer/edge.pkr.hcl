@@ -22,7 +22,8 @@ build {
   sources = ["source.docker.ubuntu"]
 
   provisioner "shell" {
-    inline = ["apt-get update -qq", "apt-get install -y -qq python3 > /dev/null"]
+    environment_vars = ["DEBIAN_FRONTEND=noninteractive"] # or the time-zone package waits for an answer forever
+    inline           = ["apt-get update -qq", "apt-get install -y -qq python3 > /dev/null"]
   }
   provisioner "ansible" {
     playbook_file = "../ansible/site.yml"
