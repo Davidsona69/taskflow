@@ -35,7 +35,8 @@ build {
     ansible_env_vars = ["ANSIBLE_ROLES_PATH=../ansible/roles"]
   }
   provisioner "shell" {
-    inline = ["service nginx stop", "apt-get clean", "rm -rf /var/lib/apt/lists/*"]
+    # nginx may keep running here: an image stores files, not running programs.
+    inline = ["rm -f /run/nginx.pid", "apt-get clean", "rm -rf /var/lib/apt/lists/*"]
   }
   post-processor "docker-tag" {
     repository = "taskflow-edge"
