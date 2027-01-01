@@ -15,7 +15,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from psycopg2.pool import PoolError
 from pydantic import BaseModel
 
-from src import database, telemetry
+from src import database, migrate, telemetry
 
 telemetry.set_up("taskflow-api")
 # One span for each SQL statement. The check looks for "psycopg2", and ours is called "psycopg2-binary".
@@ -72,7 +72,13 @@ def startup() -> None:
         try:
             pool = database.Pool(POOL_SIZE)
             with cursor() as cur:
-                cur.execute("SELECT 1")  # src/migrate.py makes the tables
+                cur.execute("SELECT to_regclass('tasks') IS NULL")
+                empty = cur.fetchone()[0]
+            if empty:
+                # A job makes the tables before every release. But Argo CD leaves such jobs out when it only
+                # repairs something. After production had been deleted, every copy was "ready" again within a
+                # minute, and every request failed, because there were no tables (TC 15.5).
+                migrate.run("before", database.dsn())
             log.info(json.dumps({"event": "db_connected", "attempt": attempt}))
             return
         except psycopg2.Error as exc:
@@ -96,7 +102,9 @@ def readyz():
     """Readiness: can this instance serve traffic right now?"""
     try:
         with cursor() as cur:
-            cur.execute("SELECT 1")
+            cur.execute(
+                "SELECT 1 FROM tasks LIMIT 1"
+            )  # a database without our table is no use
         return {"status": "ready"}
     except psycopg2.Error as exc:
         raise HTTPException(status_code=503, detail="database unavailable") from exc

@@ -25,8 +25,8 @@ release() { # environment, version: writes that version down for the environment
   yq -i ".spec.sources[0] |= (.targetRevision = \"${!commit}\" | .helm.valuesObject.image = {\"digest\": \"${!digest}\", \"tag\": \"$2\"})" "$CONFIG/apps/taskflow-$1.yaml"; deliver "chore(deploy): promote $2 to $1"
 }
 state() { kubectl get application "$1" -n argocd -o jsonpath='{.status.sync.status} {.status.health.status} {.status.operationState.phase}' 2>/dev/null || true; }
-settled() { for app in "$@"; do until [ "$(state "$app")" = "Synced Healthy Succeeded" ]; do sleep 1; limit "$app is $(state "$app")"; done; done; }
-limit() { # stops after 15 minutes, or at once when Argo CD says that something is not allowed
+settled() { local since; for app in "$@"; do since=$(date +%s); until [ "$(state "$app")" = "Synced Healthy Succeeded" ]; do sleep 1; limit "$app is $(state "$app")"; done; done; }
+limit() { # stops when one step takes more than 15 minutes, or at once when Argo CD says that something is not allowed
   local wrong; wrong=$(kubectl get applications -n argocd -o json 2>/dev/null | jq -r '[.items[].status.conditions[]? | select(.message | test("not permitted")) | .message][0] // empty')
   [ -z "$wrong" ] || { say "Argo CD refuses it: $wrong"; exit 1; }
   [ $(($(date +%s) - ${since:-$(date +%s)})) -lt 900 ] || { say "Gave up after 15 minutes: $1"; quiet kubectl get applications -n argocd -o yaml; quiet kubectl get pods -A; exit 1; }
@@ -34,8 +34,8 @@ limit() { # stops after 15 minutes, or at once when Argo CD says that something 
 runs() { # environment, version: every API pod is that version and ready, and no other one is left
   kubectl get pods -n "$1" -l app=taskflow -o json | jq -e --arg d "$(v=digest_$2; echo "${!v}")" '(.items | length > 0) and all(.items[]; (.spec.containers[0].image | endswith($d)) and (.status.containerStatuses[0].ready // false) and (.metadata.deletionTimestamp | not))' >/dev/null
 }
-again() { until "$@"; do sleep 0.5; limit "$*"; done; } # keeps asking until it is true
-wait_runs() { until runs "$1" "$2"; do sleep 1; limit "$1 does not run $2"; done; }
+again() { local since; since=$(date +%s); until "$@"; do sleep 0.5; limit "$*"; done; } # keeps asking until it is true
+wait_runs() { local since; since=$(date +%s); until runs "$1" "$2"; do sleep 1; limit "$1 does not run $2"; done; }
 took() { since=$(date +%s); "$@"; echo $(($(date +%s) - since)); }
 webhook() { # Git tells Argo CD about every commit, instead of waiting until it looks
   quiet curl -sf -u "ci:$PASSWORD" -H 'Content-Type: application/json' "$LOCAL_API/repos/ci/taskflow-config/hooks" -d '{"type":"gogs","active":true,"events":["push"],"config":{"url":"https://argocd-server.argocd/api/webhook","content_type":"json"}}'
@@ -127,9 +127,11 @@ promotion() {
   fingerprint() { kubectl get secret db-credentials -n prod -o jsonpath='{.data.POSTGRES_PASSWORD}' | sha256sum; }; old=$(fingerprint); digest=$digest_two
   since=$(date +%s); quiet kubectl delete namespace prod; gone=$(($(date +%s) - since))
   until kubectl get pods -n prod -l app=taskflow --no-headers 2>/dev/null | grep -q .; do sleep 1; limit "production did not come back"; done; exists=$(($(date +%s) - since))
+  # "Ready" is what the cluster believes. Whether users get their tasks is another question, so ask as a user would.
+  until [ "$(kubectl exec -n prod deployment/taskflow -- python -c 'import urllib.request as u; print(u.urlopen("http://taskflow/tasks", timeout=3).status)' 2>/dev/null)" = 200 ]; do sleep 1; limit "nobody gets an answer"; done; answers=$(($(date +%s) - since))
   wait_runs prod two; until [ "$(kubectl get pods -n prod -l app=taskflow --no-headers | grep -c 1/1)" -ge 4 ]; do sleep 1; limit "not all copies came back"; done; ready=$(($(date +%s) - since))
   say "| | |"; say "|---|---|"
-  say "| The namespace was gone after | $gone s |"; say "| New pods existed after | $exists s |"; say "| **Production served again after** | **$ready s**, and nobody typed a command |"
+  say "| The namespace was gone after | $gone s |"; say "| New pods existed after | $exists s |"; say "| **The first user got an answer after** | **$answers s**, and nobody typed a command |"; say "| All four copies were ready after | $ready s |"
   say "| Same version as before | $([ "$(kubectl get deployment/taskflow -n prod -o jsonpath='{.spec.template.spec.containers[0].image}' | grep -c "$digest")" = 1 ] && echo yes || echo NO) |"
   say "| Same database password | $([ "$(fingerprint)" = "$old" ] && echo yes || echo "no, a new one was made") |"
   say "| Tasks before, and after | $before, and **$(sql "SELECT count(*) FROM tasks")** |"
