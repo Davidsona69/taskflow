@@ -31,15 +31,36 @@ restarts() { # all restarts of the API pods added together
   kubectl get pods -l app=taskflow -o jsonpath='{range .items[*]}{.status.containerStatuses[0].restartCount}{"\n"}{end}' | awk '{s += $1} END {print s + 0}'
 }
 # The load generator runs on the control-plane node, so it never competes with the app and is never drained.
-load_start() { # name, requests a second, duration, url, extra k6 settings as NAME=value
+load_start() { # name, requests a second, duration, url, extra k6 settings as NAME=value. SCRIPT picks another file
   local name=$1 rate=$2 duration=$3 url=$4; shift 4
-  kubectl create configmap k6-script --from-file=labs/k6/steady.js --dry-run=client -o yaml | quiet kubectl apply -f -
+  kubectl create configmap k6-script --from-file=labs/k6 --dry-run=client -o yaml | quiet kubectl apply -f -
   local env='{"name":"RATE","value":"'$rate'"},{"name":"DURATION","value":"'$duration'"},{"name":"URL","value":"'$url'"}'
   for pair in "$@"; do env="$env,{\"name\":\"${pair%%=*}\",\"value\":\"${pair#*=}\"}"; done
-  quiet kubectl run "$name" --image=grafana/k6:2.4.0 --restart=Never --overrides='{"spec":{"nodeSelector":{"kubernetes.io/hostname":"taskflow-control-plane"},"tolerations":[{"operator":"Exists"}],"containers":[{"name":"'$name'","image":"grafana/k6:2.4.0","args":["run","--quiet","/scripts/steady.js"],"env":['$env'],"volumeMounts":[{"name":"s","mountPath":"/scripts"}]}],"volumes":[{"name":"s","configMap":{"name":"k6-script"}}]}}'
+  quiet kubectl run "$name" --image=grafana/k6:2.4.0 --restart=Never --overrides='{"spec":{"nodeSelector":{"kubernetes.io/hostname":"taskflow-control-plane"},"tolerations":[{"operator":"Exists"}],"containers":[{"name":"'$name'","image":"grafana/k6:2.4.0","args":["run","--quiet","/scripts/'"${SCRIPT:-steady.js}"'"],"env":['$env'],"volumeMounts":[{"name":"s","mountPath":"/scripts"}]}],"volumes":[{"name":"s","configMap":{"name":"k6-script"}}]}}'
   quiet kubectl wait --for=condition=Ready "pod/$name" --timeout=90s
 }
 load_result() { # name: waits for the load to finish and prints its JSON line
   quiet kubectl wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$1" --timeout=600s
   kubectl logs "$1" | grep '^{' | tail -1
+}
+
+# ---- monitoring, from Session 11 on ----
+monitoring_up() { # extra settings for the chart
+  quiet kubectl create namespace monitoring
+  quiet helm install monitoring oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack --version 97.3.1 \
+    -n monitoring -f deploy/monitoring/values.yaml --wait --timeout 6m "$@"
+}
+taskflow_up() { # extra settings for the chart. Installs the datastores and TaskFlow, with monitoring
+  quiet kubectl apply -f deploy/base/datastores.yaml
+  quiet kubectl rollout status statefulset/postgres --timeout=180s
+  quiet helm upgrade --install taskflow charts/taskflow --set image.repository=taskflow --set monitoring.enabled=true \
+    --set ingress.enabled=false --atomic --timeout 4m "$@"
+}
+ask() { # PromQL: prints the values, one for each line, with their labels
+  kubectl get --raw "/api/v1/namespaces/monitoring/services/monitoring-kube-prometheus-prometheus:9090/proxy/api/v1/query?query=$(jq -rn --arg q "$1" '$q | @uri')" |
+    jq -r '.data.result[] | ((.metric | del(.__name__) | to_entries | map(.value) | join(" ")) + " " + .value[1]) | ltrimstr(" ")'
+}
+number() { ask "$1" | head -1 | awk -v f="${2:-%.0f}" '{printf f, $NF}'; } # PromQL, printf format: one number
+targets_up() { # waits until Prometheus reads this many TaskFlow pods
+  until [ "$(number 'count(up{namespace="default"} == 1)')" = "$1" ]; do sleep 3; done
 }
