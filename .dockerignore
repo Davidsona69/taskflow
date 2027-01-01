@@ -1,0 +1,12 @@
+# Without this file, the whole .git folder goes into the image, old secrets included.
+.git
+.github
+.venv
+__pycache__
+*.pyc
+.env
+tests/
+docs/
+infra/
+labs/
+scripts/
