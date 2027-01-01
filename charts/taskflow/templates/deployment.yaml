@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "taskflow.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }} {{- /* left out when the autoscaler owns the number */}}
+  {{- end }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app: taskflow, release: {{ .Release.Name }} }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels:
+        app: taskflow
+        release: {{ .Release.Name }}
+        {{- include "taskflow.labels" . | nindent 8 }}
+    spec:
+      securityContext: {{- include "taskflow.podSecurity" . | nindent 8 }}
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: taskflow, release: {{ .Release.Name }} }
+      containers:
+        - name: api
+          image: {{ include "taskflow.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom: [{ secretRef: { name: {{ .Values.database.secretName }} } }]
+          env:
+            {{- include "taskflow.env" . | nindent 12 }}
+            - { name: DB_POOL_SIZE, value: {{ .Values.database.poolSize | quote }} }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            failureThreshold: 30
+            periodSeconds: 2
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            preStop: { exec: { command: ["sh", "-c", "sleep 5"] } }
+          securityContext: {{- include "taskflow.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
