@@ -76,11 +76,7 @@ def startup() -> None:
             # says that every connection is busy (game day, scenario 1).
             pool = ThreadedConnectionPool(1, POOL_SIZE, DSN, connect_timeout=3)
             with cursor() as cur:
-                cur.execute(
-                    "CREATE TABLE IF NOT EXISTS tasks ("
-                    "id SERIAL PRIMARY KEY, title TEXT NOT NULL, "
-                    "done BOOLEAN NOT NULL DEFAULT false)"
-                )
+                cur.execute("SELECT 1")  # src/migrate.py makes the tables
             log.info(json.dumps({"event": "db_connected", "attempt": attempt}))
             return
         except psycopg2.Error as exc:
@@ -117,15 +113,20 @@ def metrics():
 
 
 @app.get("/tasks")
-def list_tasks(done: bool | None = Query(default=None)):
-    sql = "SELECT id, title, done FROM tasks"
-    params: tuple = ()
-    if done is not None:
-        sql += " WHERE done = %s"
-        params = (done,)
-    sql += " ORDER BY id DESC"
+def list_tasks(
+    done: bool | None = None,
+    limit: int = Query(default=100, ge=1, le=1000),
+    before: int | None = None,
+):
+    """The newest tasks first. For the next page, pass the last id you received as `before`."""
     with cursor() as cur:
-        cur.execute(sql, params)
+        cur.execute(
+            "SELECT id, title, done FROM tasks"
+            " WHERE (%(done)s::boolean IS NULL OR done = %(done)s)"
+            " AND (%(before)s::integer IS NULL OR id < %(before)s)"
+            " ORDER BY id DESC LIMIT %(limit)s",
+            {"done": done, "before": before, "limit": limit},
+        )
         return [{"id": r[0], "title": r[1], "done": r[2]} for r in cur.fetchall()]
 
 

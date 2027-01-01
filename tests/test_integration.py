@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from testcontainers.postgres import PostgresContainer
 from testcontainers.redis import RedisContainer
 
-from src import main, worker
+from src import main, migrate, worker
 
 
 @pytest.fixture(scope="session")
@@ -33,6 +33,7 @@ def client(stack, monkeypatch):
     importlib.reload(main)
     importlib.reload(worker)
     worker.queue.flushdb()
+    migrate.run("before", stack[0])
     with TestClient(main.app) as client:
         yield client
 
@@ -67,6 +68,18 @@ def test_a_completed_task_goes_through_the_queue(client):
     task = next(t for t in client.get("/tasks").json() if t["id"] == created["id"])
     assert task["done"] is True
     assert dead_letters() == []
+
+
+def test_a_message_from_the_previous_version_still_works(client):
+    """During a release, old API copies and new workers run side by side. Old messages have no queued_at."""
+    created = client.post("/tasks", json={"title": "old message"}).json()
+    worker.queue.rpush(worker.QUEUE, json.dumps({"id": created["id"]}))
+    drain()
+    assert dead_letters() == []
+
+
+def test_a_migration_never_runs_twice(client, stack):
+    assert migrate.run("before", stack[0]) == []
 
 
 def test_a_message_that_is_not_json_is_dead_lettered_at_once(client):
