@@ -10,7 +10,9 @@ code() { say '```'; say "$*"; say '```'; }
 quiet() { "$@" >>"$OUT/commands.log" 2>&1; }
 
 cluster_up() { # creates the three-node cluster and loads two versions of the image
-  quiet kind create cluster --name taskflow --config "${1:-kind-config.yaml}" --wait 120s
+  # The labs talk to the cluster from inside, and port 443 is sometimes taken on GitHub's machines.
+  sed '/extraPortMappings/,/443/d' "${1:-kind-config.yaml}" >"$OUT/kind.yaml"
+  quiet kind create cluster --name taskflow --config "$OUT/kind.yaml" --wait 120s
   quiet docker build -t taskflow:1.0.0 .
   quiet docker tag taskflow:1.0.0 taskflow:1.1.0
   quiet kind load docker-image taskflow:1.0.0 taskflow:1.1.0 --name taskflow
