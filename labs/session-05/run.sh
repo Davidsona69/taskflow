@@ -55,7 +55,7 @@ failures() {
   code "$(kubectl get pods)"
   events() { kubectl get events --field-selector "involvedObject.name=$1,type=Warning" -o jsonpath='{range .items[*]}{.reason}: {.message}{"\n"}{end}' | sort -u | cut -c1-230 | tail -3; }
   say "### 1. ImagePullBackOff: \`kubectl describe pod\`"; code "$(events image-pull)"
-  say "### 2. CrashLoopBackOff: \`kubectl logs --previous\`"; code "$(kubectl logs crash-loop --previous 2>&1 | tail -3)"
+  say "### 2. CrashLoopBackOff: \`kubectl logs --previous\`"; code "$( (kubectl logs crash-loop --previous 2>/dev/null || kubectl logs crash-loop) | tail -3)"
   say "### 3. OOMKilled: \`kubectl describe pod\`"; code "$(kubectl get pod out-of-memory -o jsonpath='last state: {.status.containerStatuses[0].lastState.terminated.reason}, exit code {.status.containerStatuses[0].lastState.terminated.exitCode}, restarts {.status.containerStatuses[0].restartCount}')"
   say "### 4. Pending: \`kubectl describe pod\`"; code "$(events unschedulable)"
   say "### 5. A Service with no endpoints: compare the selector with the labels"
