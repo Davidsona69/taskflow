@@ -53,7 +53,8 @@ replace() { # version: swap both hosts for new ones, one at a time, and wait unt
   for n in 1 2; do
     docker rm -f "edge$n" >/dev/null 2>&1 || true
     docker run -d --name "edge$n" --network labnet -p "809$n:80" "taskflow-edge:$1" >/dev/null
-    until [ "$(page "809$n" /healthz)" = ok ]; do sleep 0.2; done
+    for try in $(seq 150); do [ "$(page "809$n" /healthz)" != ok ] || break; sleep 0.2; done
+    [ "$try" -lt 150 ] || { echo "edge$n never became healthy"; docker logs --tail 5 "edge$n"; return 1; }
   done
 }
 bake() { (cd packer && packer build -color=false -var "version=$1" -var "read_timeout=$2" edge.pkr.hcl); }
