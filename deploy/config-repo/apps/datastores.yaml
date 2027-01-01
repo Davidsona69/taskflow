@@ -1,0 +1,29 @@
+# PostgreSQL and Redis for each environment. They are apart from TaskFlow, because a release must never touch them,
+# and because the release's database job needs them to be there first.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: datastores
+  namespace: argocd
+spec:
+  generators:
+    - list: { elements: [{ env: dev }, { env: staging }, { env: prod }] }
+  syncPolicy: { preserveResourcesOnDeletion: true } # removing this file must not remove anyone's data
+  template:
+    metadata: { name: "datastores-{{env}}" }
+    spec:
+      project: taskflow
+      sources:
+        - repoURL: https://github.com/Davidsona69/taskflow
+          targetRevision: main
+          path: deploy/base
+          directory: { include: datastores.yaml }
+        - repoURL: https://github.com/Davidsona69/taskflow-config
+          targetRevision: main
+          path: datastores
+          directory: {}
+      destination: { server: https://kubernetes.default.svc, namespace: "{{env}}" }
+      syncPolicy:
+        automated: { prune: false, selfHeal: true } # never delete a database because a line disappeared from Git
+        syncOptions: [CreateNamespace=true]
+        retry: { limit: 10, backoff: { duration: 10s, factor: 2, maxDuration: 3m } }

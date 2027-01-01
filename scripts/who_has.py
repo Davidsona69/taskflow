@@ -1,15 +1,17 @@
 """Which images contain a library, and where do they run? Answers it from the SBOMs, without opening an image.
 
 Usage: who_has.py <library> <first repaired version> <SBOM files...>
-The environments come from the digests in charts/taskflow/values-*.yaml. Name each SBOM file after its digest.
+What runs where comes from the configuration repository, in ../taskflow-config or in the folder that CONFIG names.
+Name each SBOM file after the digest of its image.
 """
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
-VALUES = Path(__file__).parent.parent / "charts" / "taskflow"
+CONFIG = Path(os.getenv("CONFIG", "../taskflow-config"))
 
 
 def parts(version: str) -> list[int]:
@@ -19,10 +21,10 @@ def parts(version: str) -> list[int]:
 
 def environments() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
-    for file in sorted(VALUES.glob("values-*.yaml")):
+    for file in sorted(CONFIG.glob("apps/taskflow-*.yaml")):
         digest = re.search(r"sha256:([0-9a-f]{64})", file.read_text(encoding="utf-8"))
         if digest:
-            found.setdefault(digest[1], []).append(file.stem.removeprefix("values-"))
+            found.setdefault(digest[1], []).append(file.stem.removeprefix("taskflow-"))
     return found
 
 

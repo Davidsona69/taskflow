@@ -82,6 +82,7 @@ admission() {
 }
 
 cve() {
+  export CONFIG=$OUT/config; mkdir -p "$CONFIG/apps"
   quiet docker build -t taskflow:today .
   # An image from "half a year ago": the same code, with the version of Starlette that people had then.
   printf 'FROM taskflow:today\nUSER 0\nRUN rm -rf /deps/starlette* && pip install -q --no-deps --target /deps starlette==1.2.1\nUSER 10001\n' | quiet docker build -t taskflow:older -
@@ -89,15 +90,15 @@ cve() {
   for env in dev:today staging:today prod:older; do
     docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro anchore/syft:v1.58.0 scan "docker:taskflow:${env#*:}" -q -o cyclonedx-json >"$OUT/sbom.json"
     digest=$(docker inspect "taskflow:${env#*:}" --format '{{.Id}}'); mv "$OUT/sbom.json" "$OUT/sboms/${digest#sha256:}.json"
-    yq -i ".image.digest = \"$digest\"" "charts/taskflow/values-${env%:*}.yaml"
+    echo "image: { digest: $digest }" >"$CONFIG/apps/taskflow-${env%:*}.yaml"
   done
   say "## TC 14.2: a CVE is announced. Are we affected?"; say ""
   say "CVE-2026-54283, in Starlette, repaired in 1.3.1. Starlette is not in requirements.txt: FastAPI brings it along. Production runs an older image in this drill."; say ""
   start=$(date +%s%N); answer=$(python scripts/who_has.py starlette 1.3.1 "$OUT"/sboms/*.json || true); ms=$((($(date +%s%N) - start) / 1000000))
   code "$answer"; say "Answered in $ms ms, from the SBOMs alone."
   say ""; say "- Starlette in requirements.txt: $(grep -c starlette requirements.txt || true) times. Searching our own files would have said \"not affected\"."
-  say "- After building production from today's code:"; digest=$(docker inspect taskflow:today --format '{{.Id}}'); yq -i ".image.digest = \"$digest\"" charts/taskflow/values-prod.yaml
-  code "$(python scripts/who_has.py starlette 1.3.1 "$OUT"/sboms/*.json || true)"; git checkout -q charts
+  say "- After building production from today's code:"; digest=$(docker inspect taskflow:today --format '{{.Id}}'); echo "image: { digest: $digest }" >"$CONFIG/apps/taskflow-prod.yaml"
+  code "$(python scripts/who_has.py starlette 1.3.1 "$OUT"/sboms/*.json || true)"
 }
 
 "$PART"
