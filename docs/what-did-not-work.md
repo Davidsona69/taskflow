@@ -52,6 +52,7 @@ ingress-nginx, which the manual uses, was archived in March 2026. It still works
 ## With two more weeks
 
 1. **A second database that takes over.** It is the largest weakness. When we emptied the database's machine, 4,664 of 8,944 requests failed, and nothing in front of it could help.
-2. **Everything on one real domain**, with the Gateway API and a certificate that browsers trust.
-3. **Practise putting a backup back**, every month and automatically. We have done it once.
-4. **Break things earlier.** The fault behind the slow database was there from the day we built the connection pool, and we found it only when we looked for trouble on purpose.
+2. **Messages that survive a killed worker.** The worker takes a message out of the queue before the work is done. If it is told to stop, it finishes. If it is killed in that moment, the message is gone. Redis can keep it in a second list until it is done (`BLMOVE`).
+3. **Everything on one real domain**, with the Gateway API and a certificate that browsers trust.
+4. **Practise putting a backup back**, every month and automatically. We have done it once.
+5. **Break things earlier.** The fault behind the slow database was there from the day we built the connection pool, and we found it only when we looked for trouble on purpose.
