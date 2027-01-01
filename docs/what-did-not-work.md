@@ -12,19 +12,19 @@ slower. After the real repair, 0 of 1,351 failed.
 
 *Learned:* a repair isn't finished when it is built. It is finished when the same experiment passes.
 
-**And that repair broke something else.** With connections kept open, the change of passwords failed: a program could get an old connection that belonged to the old user. An automatic test found it within minutes, in a pull request, and not at night.
+**And that repair broke something else.** With connections kept open, the change of passwords failed: a program could get an old connection that belonged to the old user. The experiment for the change of passwords, which we had from before, found it in the pull request.
 
 ## Tests that were green and proved nothing
 
-- **The scaling experiment** first ran with the database on the same machine as the load. We measured a tired machine, not our autoscaler. We did it again with fixed places for both, and twice each.
-- **Our alert for a full queue** had been tested with made-up numbers only. In the first game day, two other faults were cleaned up before their alerts could fire. An alert counts as working only when it has fired because of a real fault.
+- **The scaling experiment** first ran with more load than the machine could carry. So it measured a tired machine, not our autoscaler. We did it again with a load that fits, and twice each.
+- **The greedy neighbour** in our game day hardly used the processor at first. No alert came, and that looked like good news. We made it really greedy, and then the alert came after 247 seconds.
 - **The alert for too many series** was right, and its test was wrong: the made-up numbers had gaps, so Prometheus forgot them in between.
-- **Both test machines** in the pipeline ran all the tests. Each was green, and the splitting saved nothing. We only saw it when we read how many tests each of them ran.
+- **Both test machines** in the pipeline ran all the tests. Each was green, and the splitting saved nothing.
 
 ## The tools have mistakes too
 
 - **Kyverno 1.20.0 doesn't end exceptions.** An exception with yesterday's date still worked. The manual says that exceptions must expire. We would have believed it, if we had not waited to see. We now have them deleted by a label with a date.
-- **Kyverno found no signature on our signed image.** For hours we looked for the mistake in the signing. It treats only addresses that end in `.localhost` as "without HTTPS", and ours ended in `.local`.
+- **Kyverno found no signature on our signed image.** We first looked for the mistake in the signing. But Kyverno treats only addresses that end in `.localhost` as "without HTTPS", and ours ended in `.local`.
 - **The search for weaknesses**, which the manual uses by name, is the same project whose names were moved to harmful code in March 2026. Ours is pinned to a commit ID.
 
 ## The manual and the year 2027
@@ -55,4 +55,4 @@ ingress-nginx, which the manual uses, was archived in March 2026. It still works
 1. **A second database that takes over.** It is the largest weakness. When we emptied the database's machine, 4,664 of 8,944 requests failed, and nothing in front of it could help.
 2. **Everything on one real domain**, with the Gateway API and a certificate that browsers trust.
 3. **Practise putting a backup back**, every month and automatically. We have done it once.
-4. **Start with the alerts.** We built them in Session 12 and found faults that had been there since Session 4.
+4. **Break things earlier.** The fault behind the slow database was there from the day we built the connection pool, and we found it only when we looked for trouble on purpose.
