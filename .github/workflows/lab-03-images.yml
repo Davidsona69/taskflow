@@ -1,0 +1,79 @@
+# Runs the Session 3 lab on GitHub's machines. Start it by hand, or push to lab/session-03.
+name: lab 03 images
+
+on:
+  workflow_dispatch:
+  push: { branches: [lab/session-03] }
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: measure three images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with: { version: v0.77.0 }
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        id: syft
+      - env: { SYFT: "${{ steps.syft.outputs.cmd }}" }
+        run: PATH="$(dirname "$SYFT"):$PATH" labs/session-03/measure.sh
+      - if: always()
+        run: cat lab-results/session-03/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: session-03, path: lab-results/session-03 }
+
+  # TC 3.4: the same commit, built on two different machines, with and without fixed timestamps.
+  reproduce:
+    name: build on machine ${{ matrix.machine }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { machine: [1, 2] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: |
+          digest() { tar -xOf "$1" index.json | jq -r '.manifests[0].digest'; }
+          layers() {
+            manifest=$(digest "$1"); tar -xOf "$1" "blobs/${manifest/://}" | jq -r '.layers[].digest'
+          }
+          docker buildx build -q --no-cache --provenance=false -o type=oci,dest=plain.tar .
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          docker buildx build -q --no-cache --provenance=false -o type=oci,dest=fixed.tar,rewrite-timestamp=true .
+          mkdir result
+          for kind in plain fixed; do digest $kind.tar > result/$kind.digest; layers $kind.tar > result/$kind.layers; done
+          # A fingerprint of every file in the dependency layer, to name whatever still differs.
+          blob=$(tail -2 result/fixed.layers | head -1); mkdir deps
+          tar -xOf fixed.tar "blobs/${blob/://}" | tar -xz -C deps
+          (cd deps && find . -type f -print0 | sort -z | xargs -0 sha256sum) > result/deps.files
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "build-${{ matrix.machine }}", path: result }
+
+  compare:
+    name: compare the two builds
+    needs: reproduce
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "build-*" }
+      - run: |
+          {
+            echo "## TC 3.4: one commit, two machines"
+            echo
+            echo "| Build | Machine 1 | Machine 2 | Same? | Layers that differ |"
+            echo "|---|---|---|---|---|"
+            for kind in plain fixed; do
+              one=$(cut -c8-19 build-1/$kind.digest) two=$(cut -c8-19 build-2/$kind.digest)
+              same=$([ "$one" = "$two" ] && echo yes || echo no)
+              differ=$(paste build-1/$kind.layers build-2/$kind.layers | awk '$1 != $2 { printf "%s%d", s, NR; s=", " }')
+              echo "| $kind | $one | $two | $same | ${differ:-none} |"
+            done
+            echo
+            echo "Files that differ in the dependency layer: $(diff build-1/deps.files build-2/deps.files | grep -c '^<' || true)"
+            echo '```'; diff build-1/deps.files build-2/deps.files | grep '^<' | awk '{print $3}' | head -20 || true; echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1
+# TC 3.1: under 100 MB. Alpine instead of Debian, plain uvicorn instead of uvicorn[standard], no pip.
+FROM python:3.12-alpine AS build
+WORKDIR /app
+COPY requirements.txt .
+RUN sed -i 's/uvicorn\[standard\]/uvicorn/' requirements.txt \
+  && pip install --no-cache-dir --no-compile --target /deps -r requirements.txt
+
+FROM python:3.12-alpine
+ENV PYTHONUNBUFFERED=1 PYTHONPATH=/deps PYTHONDONTWRITEBYTECODE=1
+RUN adduser -u 10001 -S -D -H -s /sbin/nologin appuser
+WORKDIR /app
+COPY --from=build /deps /deps
+COPY src/ ./src/
+USER 10001
+EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+CMD ["python", "-m", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
