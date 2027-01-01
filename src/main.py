@@ -49,7 +49,6 @@ def cursor():
         try:
             with conn.cursor() as cur:
                 yield cur
-            conn.commit()
         finally:
             pool.putconn(conn)  # returning the connection matters
     finally:
