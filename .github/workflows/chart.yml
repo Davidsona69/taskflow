@@ -78,7 +78,7 @@ jobs:
           helm plugin install https://github.com/databus23/helm-diff --version v3.15.16
           release() { echo "taskflow-prod $1/charts/taskflow -n prod -f $1/charts/taskflow/values-prod.yaml"; }
           kubectl create namespace prod
-          [ -d before/charts/taskflow ] && helm install $(release before)
+          [ -d before/charts/taskflow ] && helm install --no-hooks $(release before) # there is no database here
           helm diff upgrade --allow-unreleased $(release after) --no-color -C 3 > diff.txt
           { echo "### What this pull request changes in production"
             [ -s diff.txt ] && { echo '```diff'; head -c 60000 diff.txt; echo '```'; } || echo "Nothing."; } | tee comment.md >> "$GITHUB_STEP_SUMMARY"
