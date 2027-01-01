@@ -10,7 +10,11 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 folder, start, end = Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
-host, now, key = "taskflow.localtest.me", datetime.now(UTC), ec.generate_private_key(ec.SECP256R1())
+host, now, key = (
+    "taskflow.localtest.me",
+    datetime.now(UTC),
+    ec.generate_private_key(ec.SECP256R1()),
+)
 name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, host)])
 certificate = (
     x509.CertificateBuilder()
