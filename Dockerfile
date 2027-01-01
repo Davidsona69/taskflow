@@ -16,6 +16,7 @@ RUN SOURCE_DATE_EPOCH=0 useradd -u 10001 -r -s /usr/sbin/nologin appuser
 WORKDIR /app
 COPY --from=build /deps /deps
 COPY src/ ./src/
+COPY migrations/ ./migrations/
 # A number, not a name, so Kubernetes can check that the user is not root.
 USER 10001
 EXPOSE 8000

@@ -24,6 +24,22 @@ spec:
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
           labelSelector: { matchLabels: { app: taskflow } }
+      initContainers:
+        - name: migrate # the copies may start together: only one migrates, the others wait for it
+          image: taskflow:1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "src.migrate", "before"]
+          envFrom: [{ secretRef: { name: db-credentials } }]
+          env:
+            - name: DATABASE_URL
+              value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }
       containers:
         - name: api
           image: taskflow:1.0.0
