@@ -72,7 +72,9 @@ def startup() -> None:
     global pool
     for attempt in range(10):
         try:
-            pool = ThreadedConnectionPool(1, POOL_SIZE, DSN)
+            # Without a limit, a connection to a database that is gone hangs for minutes, and the log only
+            # says that every connection is busy (game day, scenario 1).
+            pool = ThreadedConnectionPool(1, POOL_SIZE, DSN, connect_timeout=3)
             with cursor() as cur:
                 cur.execute(
                     "CREATE TABLE IF NOT EXISTS tasks ("

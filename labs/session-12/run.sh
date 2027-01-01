@@ -129,6 +129,8 @@ chaos() {
   load_start calm 30 50s http://taskflow/tasks; calm=$(load_result calm); say "| Normal | $(jq .total <<<"$calm") | $(jq .not_200 <<<"$calm") | $(jq .p95_ms <<<"$calm") |"
   quiet kubectl apply -f deploy/chaos/slow-database.yaml
   until kubectl get networkchaos -o jsonpath='{.items[0].status.conditions[?(@.type=="AllInjected")].status}' 2>/dev/null | grep -q True; do sleep 1; [ $SECONDS -lt 1100 ] || { quiet kubectl get networkchaos,schedule -o yaml; say "The delay was never injected."; exit 1; }; done
+  late_by=$(kubectl exec deployment/taskflow -- python -c 'import os, time, psycopg2; c = psycopg2.connect(os.environ["DATABASE_URL"]).cursor(); t = time.time(); c.execute("SELECT 1"); print(round((time.time() - t) * 1000))')
+  say "| One question to the database now takes | $late_by ms | | |"; [ "$late_by" -ge 200 ] || { say ""; say "**The delay did not arrive, so this test proves nothing.**"; exit 1; }
   load_start late 30 45s http://taskflow/tasks; late=$(load_result late); say "| 200 ms late | $(jq .total <<<"$late") | $(jq .not_200 <<<"$late") | $(jq .p95_ms <<<"$late") |"
   say ""; [ "$(jq .not_200 <<<"$late")" = 0 ] && [ "$(jq .p95_ms <<<"$late")" -le 500 ] && say "**The hypothesis held.**" || say "**The hypothesis did not hold.**"
   quiet kubectl delete -f deploy/chaos/slow-database.yaml

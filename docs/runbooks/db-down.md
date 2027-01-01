@@ -18,6 +18,7 @@ until the database is back. Restarting them does not help.
 |---|---|---|
 | `could not translate host name` | The address in the configuration is wrong | Roll back the release that changed it |
 | `Connection refused`, or `timeout expired` | The database is not running, or cannot be reached | Continue below |
+| `every database connection is busy` | Requests are waiting for a slow or missing database. Look for one of the lines above | Continue below |
 | `too many clients already` | Too many connections | Scale the API down to 8 copies |
 
 ## Repair

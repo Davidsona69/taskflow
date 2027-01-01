@@ -1,4 +1,4 @@
-# TC 12.3: every packet from the API to the database arrives 200 ms late, for one minute, every four minutes.
+# TC 12.3: every answer from the database to the API arrives 200 ms late, for one minute, every four minutes.
 #
 # Hypothesis: no request fails, and 95% of them are still answered within 500 ms.
 # Who is affected: only the API's traffic to PostgreSQL, in this one namespace. Not the workers.
@@ -16,6 +16,8 @@ spec:
     mode: all
     selector: { namespaces: [default], labelSelectors: { app: taskflow } }
     delay: { latency: 200ms }
-    direction: to
+    # "from": delay the answers, in the database's pod. The other direction does nothing here: the API sends to the
+    # address of the Service, and Chaos Mesh only looks for the address of the pod.
+    direction: from
     target: { mode: all, selector: { namespaces: [default], labelSelectors: { app: postgres } } }
     duration: 60s
