@@ -63,6 +63,8 @@ Then open `https://taskflow.localtest.me:8443/docs`. Your browser warns you, bec
 
 **[What did not work](docs/what-did-not-work.md)** is worth reading too.
 
+For examiners: **[the final checklist](docs/evidence.md)**, with a link for each point, and with what is missing.
+
 ## Where things are
 
 | Folder | What |
