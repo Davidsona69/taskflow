@@ -2,6 +2,8 @@
 
 import importlib
 import json
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -74,6 +76,19 @@ def test_a_message_that_keeps_failing_is_retried_three_times(client, monkeypatch
     drain()
     assert len(attempts) == 4  # the first try and three retries
     assert [json.loads(raw)["id"] for raw in dead_letters()] == [999_999]
+
+
+def test_an_idle_worker_keeps_running(client, caplog):
+    """A quiet queue once killed the worker: the Redis client timed out before the wait ended."""
+    caplog.set_level("WARNING", logger="worker")
+    thread = threading.Thread(target=worker.run, daemon=True)
+    thread.start()
+    time.sleep(worker.WAIT_SECONDS + 2)
+    assert thread.is_alive()
+    worker.stopping = True
+    thread.join(timeout=worker.WAIT_SECONDS + 2)
+    assert not thread.is_alive()
+    assert caplog.records == []
 
 
 def test_a_database_outage_does_not_use_up_retries(client, monkeypatch):
