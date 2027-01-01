@@ -46,7 +46,7 @@ load_result() { # name: waits for the load to finish and prints its JSON line
 
 # ---- monitoring, from Session 11 on ----
 monitoring_up() { # extra settings for the chart
-  quiet kubectl create namespace monitoring
+  quiet kubectl create namespace monitoring || true
   quiet helm install monitoring oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack --version 97.3.1 \
     -n monitoring -f deploy/monitoring/values.yaml --wait --timeout 6m "$@"
 }
