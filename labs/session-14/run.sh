@@ -70,15 +70,22 @@ admission() {
   quiet scripts/create-secrets.sh; quiet kubectl apply -f deploy/base/datastores.yaml; quiet kubectl rollout status statefulset/postgres --timeout=180s
   say "The whole of TaskFlow, with its datastores, under these rules: $(helm install taskflow charts/taskflow --set image.repository=$registry/taskflow --set image.digest="$good" --set ingress.enabled=false --atomic --timeout 4m >>"$OUT/commands.log" 2>&1 && echo "**accepted**, $(ready_endpoints) API copies ready" || echo '**REFUSED**, see the log')"
   say ""; say "## TC 14.5: one exception, as narrow as possible"; say ""
-  quiet docker pull busybox:1.37; agent=$(docker inspect busybox:1.37 --format '{{index .RepoDigests 0}}'); privileged=',"securityContext":{"privileged":true}'
-  say "The privileged agent, before the exception:"; code "$(NS=node-agents APP=disk-agent try agent "$agent" "$privileged")"
-  until_date() { sed "s/2027-02-01T00:00:00Z/$(date -u -d '+75 seconds' +%FT%TZ)/" deploy/policies/exception-node-agent.yaml; }; until_date | quiet kubectl apply -f -; sleep 12
-  say "With an exception that ends in about a minute:"; code "$(NS=node-agents APP=disk-agent try agent "$agent" "$privileged")"
+  file=deploy/policies/exception-node-agent.yaml; agent=$(grep -oE 'busybox@sha256:[0-9a-f]{64}' "$file"); privileged=',"securityContext":{"privileged":true}'
+  agent() { NS=node-agents APP=disk-agent try "$1" "$agent" "$privileged"; }
+  until_soon() { sed "s/2027-02-01T00:00:00Z/$(date -u -d '+80 seconds' +%FT%TZ)/; s/2027-02-01T000000Z/$(date -u -d '+80 seconds' +%FT%H%M%SZ)/" "$file"; }
+  say "The privileged agent, before the exception:"; code "$(agent before)"
+  # First without the label, to show why it is there.
+  until_soon | sed '/cleanup.kyverno.io/d' | quiet kubectl apply -f -; sleep 12
+  say "With an exception that ends in about a minute:"; code "$(agent during)"
   say "The same program in another namespace:"; code "$(APP=disk-agent try agent "$agent" "$privileged")"
   say "Another program in the same namespace:"; code "$(NS=node-agents APP=something-else try other "$agent" "$privileged")"
-  sleep 75; say "The same agent again, after the exception has ended:"; code "$(NS=node-agents APP=disk-agent try agent-2 "$agent" "$privileged")"
-  until_date | sed '/name: until-this-date/d' | quiet kubectl apply -f -; sleep 95
-  say "With only \`expiresAt\`, 20 seconds after that date (Kyverno 1.20.0 doesn't look at it again):"; code "$(NS=node-agents APP=disk-agent try agent-3 "$agent" "$privileged")"
+  say "Another image that calls itself the agent:"; code "$(NS=node-agents APP=disk-agent try fake busybox:1.37.0 "$privileged")"
+  sleep 90; say "After the end, with only \`expiresAt\`. Kyverno 1.20.0 doesn't look at the date again:"; code "$(agent expired)"
+  until_soon | quiet kubectl apply -f -; made=$SECONDS
+  for _ in $(seq 60); do kubectl get policyexceptions.policies.kyverno.io -n policy-exceptions node-agent >/dev/null 2>&1 || break; sleep 5; done; sleep 5
+  say "With the label too, the exception had been deleted $((SECONDS - made - 5)) seconds after it was made for 80. The agent then:"; code "$(agent deleted)"
+  until_soon | sed 's/expiresAt: .*/expiresAt: "2027-01-01T00:00:00Z"/; /cleanup.kyverno.io/d' | quiet kubectl apply -f -; sleep 12
+  say "If Argo CD brings the expired one back from Git:"; code "$(agent restored)"
 }
 
 cve() {
