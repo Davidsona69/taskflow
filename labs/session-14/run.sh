@@ -72,11 +72,13 @@ admission() {
   say ""; say "## TC 14.5: one exception, as narrow as possible"; say ""
   quiet docker pull busybox:1.37; agent=$(docker inspect busybox:1.37 --format '{{index .RepoDigests 0}}'); privileged=',"securityContext":{"privileged":true}'
   say "The privileged agent, before the exception:"; code "$(NS=node-agents APP=disk-agent try agent "$agent" "$privileged")"
-  sed "s/expiresAt: .*/expiresAt: \"$(date -u -d '+75 seconds' +%FT%TZ)\"/" deploy/policies/exception-node-agent.yaml | quiet kubectl apply -f -; sleep 12
+  until_date() { sed "s/2027-02-01T00:00:00Z/$(date -u -d '+75 seconds' +%FT%TZ)/" deploy/policies/exception-node-agent.yaml; }; until_date | quiet kubectl apply -f -; sleep 12
   say "With an exception that ends in about a minute:"; code "$(NS=node-agents APP=disk-agent try agent "$agent" "$privileged")"
   say "The same program in another namespace:"; code "$(APP=disk-agent try agent "$agent" "$privileged")"
   say "Another program in the same namespace:"; code "$(NS=node-agents APP=something-else try other "$agent" "$privileged")"
   sleep 75; say "The same agent again, after the exception has ended:"; code "$(NS=node-agents APP=disk-agent try agent-2 "$agent" "$privileged")"
+  until_date | sed '/name: until-this-date/d' | quiet kubectl apply -f -; sleep 95
+  say "With only \`expiresAt\`, 20 seconds after that date (Kyverno 1.20.0 doesn't look at it again):"; code "$(NS=node-agents APP=disk-agent try agent-3 "$agent" "$privileged")"
 }
 
 cve() {
