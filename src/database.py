@@ -33,7 +33,13 @@ class Pool(ThreadedConnectionPool):
 
     def _connect(self, key=None):
         self._args = (dsn(),)
-        return super()._connect(key)
+        conn = super()._connect(key)
+        # Each request sends one statement, and PostgreSQL already treats one statement as all or nothing. Without
+        # this line, psycopg2 adds BEGIN and COMMIT, each a trip of its own. With a database 200 ms away, requests
+        # held a connection for 600 ms instead of 200, the 15 connections ran out, and most requests failed
+        # (chaos test, TC 12.3).
+        conn.autocommit = True
+        return conn
 
     def putconn(self, conn, key=None, close=False):
         old_user = not conn.closed and conn.info.user != parse_dsn(dsn()).get("user")
