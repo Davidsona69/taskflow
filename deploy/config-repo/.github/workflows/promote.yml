@@ -1,0 +1,28 @@
+# Opens the pull request that moves a version one step further. Merging it is the release. Start it by hand.
+name: promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      to: { description: Where to, type: choice, options: [staging, prod], required: true }
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  propose:
+    name: propose ${{ inputs.to }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env: { GH_TOKEN: "${{ github.token }}", TO: "${{ inputs.to }}" }
+        run: |
+          title=$(./promote.sh "$TO")
+          git diff --quiet && { echo "$TO runs this version already."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "promote/$TO-$GITHUB_RUN_ID"
+          git commit -am "$title"
+          git push origin HEAD
+          gh pr create --title "$title" --body "Merging this releases the version. To undo it, revert the merge."

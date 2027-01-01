@@ -36,7 +36,8 @@ spec:
             runbook_url: "https://github.com/Davidsona69/taskflow/blob/main/docs/runbooks/slo-burn.md"
         # Without a ready copy the API receives no requests, so it counts no errors, and the alerts above stay silent.
         - alert: NobodyIsServing
-          expr: 'kube_deployment_status_replicas_available{deployment="taskflow"} == 0'
+          # The second half is for a canary setup, where the copies don't belong to a Deployment.
+          expr: 'kube_deployment_status_replicas_available{deployment="taskflow"} == 0 or kube_poddisruptionbudget_status_current_healthy{poddisruptionbudget="taskflow"} == 0'
           for: 1m
           labels: { severity: page, team: taskflow }
           annotations:
@@ -63,6 +64,11 @@ spec:
           for: 3m
           labels: { severity: ticket, team: taskflow }
           annotations: { summary: "{{ $value }} copies of {{ $labels.deployment }} have not become ready. Users are still served by the old ones" }
+        - alert: ReleaseStopped
+          expr: 'max by (namespace, name) (rollout_info{phase="Degraded"}) == 1'
+          for: 1m
+          labels: { severity: ticket, team: taskflow }
+          annotations: { summary: "The new version of {{ $labels.name }} in {{ $labels.namespace }} was bad and has been stopped. Users are on the old one. Undo the change in taskflow-config" }
         - alert: KilledForMemory
           expr: 'kube_pod_container_status_last_terminated_reason{reason="OOMKilled",container=~"api|worker"} == 1 and on (namespace, pod, container) increase(kube_pod_container_status_restarts_total[10m]) > 0'
           labels: { severity: ticket, team: taskflow }

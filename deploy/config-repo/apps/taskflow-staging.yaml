@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: taskflow-staging
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io] # deleting this also deletes what it installed
+spec:
+  project: taskflow
+  sources:
+    - repoURL: https://github.com/Davidsona69/taskflow
+      # promote.sh writes the next three values. They are in one file, because Argo CD reads one file at once. With the
+      # image in another file, a new image could start with the old chart for a moment.
+      targetRevision: main
+      path: charts/taskflow
+      helm:
+        releaseName: taskflow
+        valueFiles: [values-staging.yaml, $config/environments/staging/values.yaml]
+        valuesObject: { image: { digest: "", tag: "1.0.0" } }
+    - repoURL: https://github.com/Davidsona69/taskflow-config
+      targetRevision: main
+      ref: config
+  destination: { server: https://kubernetes.default.svc, namespace: staging }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, PruneLast=true]
+    retry: # the first time, the database may take a few minutes to appear
+      limit: 10
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
+  # The manual adds ignoreDifferences for the number of copies. Our chart leaves that number out when the autoscaler
+  # decides it, so there is nothing to disagree about.

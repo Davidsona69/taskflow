@@ -1,0 +1,6 @@
+# Production needs a second person. Turn on "Require review from Code Owners" for main, and add Fritz here.
+/apps/taskflow-prod.yaml      @Davidsona69
+/environments/prod/           @Davidsona69
+/bootstrap.yaml               @Davidsona69
+/promote.sh                   @Davidsona69
+/.github/                     @Davidsona69

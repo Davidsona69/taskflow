@@ -1,0 +1,40 @@
+# The only thing a person ever applies by hand, once for each cluster:  kubectl apply -f bootstrap.yaml
+# From then on, Argo CD reads the folder apps/ and keeps the cluster equal to it.
+
+# TaskFlow may come from these two repositories and go to these three namespaces. Nothing else.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: taskflow, namespace: argocd }
+spec:
+  sourceRepos: [https://github.com/Davidsona69/taskflow, https://github.com/Davidsona69/taskflow-config]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: dev }
+    - { server: https://kubernetes.default.svc, namespace: staging }
+    - { server: https://kubernetes.default.svc, namespace: prod }
+  clusterResourceWhitelist: [{ group: "", kind: Namespace }]
+---
+# The folder apps/ may only describe applications. Who can write there can't give themselves more rights.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: bootstrap, namespace: argocd }
+spec:
+  sourceRepos: [https://github.com/Davidsona69/taskflow-config]
+  destinations: [{ server: https://kubernetes.default.svc, namespace: argocd }]
+  namespaceResourceWhitelist:
+    - { group: argoproj.io, kind: Application }
+    - { group: argoproj.io, kind: ApplicationSet }
+---
+# Argo CD comes with a project that may do anything. An application in apps/ could simply ask for it, so it is closed.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: default, namespace: argocd }
+spec: { sourceRepos: [], destinations: [] }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: apps, namespace: argocd }
+spec:
+  project: bootstrap
+  source: { repoURL: https://github.com/Davidsona69/taskflow-config, targetRevision: main, path: apps }
+  destination: { server: https://kubernetes.default.svc, namespace: argocd }
+  syncPolicy: { automated: { prune: true, selfHeal: true } }
