@@ -23,6 +23,7 @@ spec:
           image: {{ include "taskflow.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["python", "-m", "src.worker"]
+          ports: [{ containerPort: 9100, name: metrics }]
           envFrom: [{ secretRef: { name: {{ .Values.database.secretName }} } }]
           env: {{- include "taskflow.env" . | nindent 12 }}
           securityContext: {{- include "taskflow.containerSecurity" . | nindent 12 }}

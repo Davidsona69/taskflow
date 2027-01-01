@@ -32,6 +32,9 @@ ingress:
   readTimeout: 10 # well above our slowest normal answer
   attempts: 2 # one retry. Each extra attempt is extra load on pods that are already struggling
 
+# Needs the Prometheus operator in the cluster. tracesTo is where the API sends its traces; empty sends none.
+monitoring: { enabled: false, tracesTo: "" }
+
 # The Secret must already exist in the namespace. The chart only knows its name, never its contents.
 database: { secretName: db-credentials, host: postgres, poolSize: 5 }
 redis: { url: "redis://redis:6379/0" }

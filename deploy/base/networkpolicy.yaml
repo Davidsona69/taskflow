@@ -40,6 +40,16 @@ spec:
     - from: [{ namespaceSelector: {} }]
       ports: [{ protocol: TCP, port: 8000 }]
 ---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: worker-metrics-from-monitoring }
+spec:
+  podSelector: { matchLabels: { app: taskflow-worker } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+      ports: [{ protocol: TCP, port: 9100 }]
+---
 # TC 6.3: a worker that has been broken into can reach its two datastores and nothing else.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
