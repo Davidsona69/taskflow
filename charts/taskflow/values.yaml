@@ -33,7 +33,10 @@ ingress:
   attempts: 2 # one retry. Each extra attempt is extra load on pods that are already struggling
 
 # Needs the Prometheus operator in the cluster. tracesTo is where the API sends its traces; empty sends none.
-monitoring: { enabled: false, tracesTo: "" }
+monitoring:
+  enabled: false
+  tracesTo: ""
+  sampleLimit: 5000 # a copy that reports more series than this is ignored, before it fills Prometheus' memory
 
 # A release reaches a few users first, and is undone by itself when they get errors or slow answers.
 # Needs Argo Rollouts, ingress-nginx and Prometheus in the cluster, and Argo CD to install it: Helm doesn't wait for a
