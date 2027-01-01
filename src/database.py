@@ -50,12 +50,10 @@ class Pool(ThreadedConnectionPool):
         for _ in range(self.maxconn):
             # The database never speaks first. If there is something to read, it has hung up, for example because it
             # was restarted. This looks at our own machine only, so it costs no trip.
-            if not select.select([conn], [], [], 0)[0]:
+            hung_up = select.select([conn], [], [], 0)[0]
+            old_user = conn.info.user != parse_dsn(dsn()).get("user")
+            if not hung_up and not old_user:
                 break
             super().putconn(conn, key, close=True)
             conn = super().getconn(key)
         return conn
-
-    def putconn(self, conn, key=None, close=False):
-        old_user = not conn.closed and conn.info.user != parse_dsn(dsn()).get("user")
-        super().putconn(conn, key, close or old_user)
