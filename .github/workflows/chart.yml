@@ -35,7 +35,13 @@ jobs:
       - name: Check the result against the Kubernetes schemas
         env: # types that other projects add to Kubernetes, such as cert-manager's ClusterIssuer
           EXTRA_TYPES: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/30883252474b5f2f5eba6a187d7bdc40da0678da/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
-        run: kubeconform -strict -summary -schema-location default -schema-location "$EXTRA_TYPES" -kubernetes-version 1.37.0 ../dev.yaml ../staging.yaml ../prod.yaml ../kustomize-*.yaml deploy/base/[!k]*.yaml
+        run: kubeconform -strict -summary -schema-location default -schema-location "$EXTRA_TYPES" -kubernetes-version 1.37.0 ../dev.yaml ../staging.yaml ../prod.yaml ../kustomize-*.yaml deploy/base/[!k]*.yaml deploy/monitoring/{alerts,certificates,logs-and-traces,probe}.yaml
+      - name: Test the alerts with made-up numbers
+        run: |
+          for name in alerts certificates; do
+            mkdir "../$name"; yq .spec "deploy/monitoring/$name.yaml" > "../$name/rules.yaml"; cp "deploy/monitoring/$name.test.yaml" "../$name/test.yaml"
+            docker run -q --rm -v "$PWD/../$name:/r" -w /r --entrypoint promtool prom/prometheus:v3.5.0 test rules test.yaml
+          done
       # Findings we accept, and why:
       # - no CPU limit: a limit slows the app down even when the machine is idle. Memory does have a limit.
       # - pull policy "Always": we deploy by digest, and what is behind a digest can never change.
