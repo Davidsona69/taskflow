@@ -5,8 +5,10 @@ ENV PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 # Dependencies change rarely and source changes often, so the slow step comes first and stays cached.
 COPY requirements.txt .
-# SOURCE_DATE_EPOCH keeps the install time out of Python's compiled files, so two builds can match.
-RUN SOURCE_DATE_EPOCH=0 pip install --target /deps -r requirements.txt
+# Compiled after the install, not during it: pip works in a folder with a random name, and that name
+# would end up inside the compiled files. Done this way, two builds of one commit give the same bytes.
+RUN pip install --no-compile --target /deps -r requirements.txt \
+  && PYTHONHASHSEED=0 python -m compileall -q --invalidation-mode unchecked-hash /deps
 
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONPATH=/deps
