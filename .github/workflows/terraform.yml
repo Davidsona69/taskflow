@@ -43,6 +43,28 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh pr comment "${{ github.event.number }}" -R "$GITHUB_REPOSITORY" --body-file comment.md --edit-last --create-if-none
 
+  # TC 16.2: what would this change cost in a month? Infracost needs a free key of its own. Without it, this job says so.
+  cost:
+    name: monthly cost
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    env: { GH_TOKEN: "${{ github.token }}", INFRACOST_API_KEY: "${{ secrets.INFRACOST_API_KEY }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: after, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: before, ref: "${{ github.base_ref }}", persist-credentials: false }
+      - name: Compare the cost before and after
+        run: |
+          if [ -z "$INFRACOST_API_KEY" ]; then echo "No INFRACOST_API_KEY in this repository, so no cost was calculated." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          gh release download v0.10.54 -R infracost/infracost -p 'infracost-linux-amd64.tar.gz*'
+          sha256sum --check infracost-linux-amd64.tar.gz.sha256 && tar -xzf infracost-linux-amd64.tar.gz
+          usage=after/infra/expected-usage.yml
+          ./infracost-linux-amd64 breakdown --path before/infra/environments/prod --usage-file "$usage" --format json --out-file before.json
+          ./infracost-linux-amd64 diff --path after/infra/environments/prod --usage-file "$usage" --compare-to before.json --format json --out-file diff.json
+          ./infracost-linux-amd64 comment github --path diff.json --repo "$GITHUB_REPOSITORY" --pull-request "${{ github.event.number }}" --github-token "$GH_TOKEN" --behavior update
+
   apply:
     needs: plan
     if: github.ref == 'refs/heads/main'
