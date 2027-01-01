@@ -1,0 +1,14 @@
+TaskFlow {{ .Values.image.tag }} is installed as {{ .Release.Name }} in the namespace {{ .Release.Namespace }}.
+Image: {{ include "taskflow.image" . }}
+
+Check that it works:
+
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs
+{{- if .Values.ingress.enabled }}
+
+Open it: http{{ if .Values.ingress.tls.enabled }}s{{ end }}://{{ .Values.ingress.host }}/healthz
+{{- end }}
+
+Go back to the previous release:
+
+  helm rollback {{ .Release.Name }} -n {{ .Release.Namespace }}

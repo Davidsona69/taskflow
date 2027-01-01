@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: staging
+resources: [../../base]
+images: [{ name: taskflow, newName: ghcr.io/davidsona69/taskflow, newTag: "1.0.0" }]
+patches:
+  - target: { kind: HorizontalPodAutoscaler, name: taskflow }
+    patch: |
+      - { op: replace, path: /spec/minReplicas, value: 2 }
+      - { op: replace, path: /spec/maxReplicas, value: 4 }
+      - { op: replace, path: /spec/metrics/0/resource/target/averageUtilization, value: 70 }
+  - target: { kind: PodDisruptionBudget, name: taskflow }
+    patch: |
+      - { op: replace, path: /spec/minAvailable, value: 1 }
+  # The autoscaler owns the number of copies, so the Deployment must not state one.
+  - target: { kind: Deployment, name: taskflow }
+    patch: |
+      - { op: remove, path: /spec/replicas }
