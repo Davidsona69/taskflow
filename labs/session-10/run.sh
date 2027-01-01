@@ -43,8 +43,8 @@ hosts() {
   cd ansible; ANSIBLE_VAULT_PASSWORD=$(openssl rand -hex 24); export ANSIBLE_VAULT_PASSWORD; mkdir -p group_vars/web
   printf 'edge_practice_secret: not-a-real-secret\n' | ansible-vault encrypt --vault-password-file ./vault-password.sh --output group_vars/web/vault.yml >>"$LOG" 2>&1
   code "$(head -3 group_vars/web/vault.yml)"
-  show='msg={{ edge_practice_secret | length }} characters'
-  say "- With the password from the environment: $(ansible web1 --vault-password-file ./vault-password.sh -m debug -a "$show" 2>&1 | grep -oE '[0-9]+ characters')"
+  show='msg="{{ edge_practice_secret | length }} characters"'
+  say "- With the password from the environment: $(ansible web1 --vault-password-file ./vault-password.sh -m debug -a "$show" 2>&1 | tee -a "$LOG" | grep -oE '[0-9]+ characters' | head -1)"
   say "- With a wrong password: $(ANSIBLE_VAULT_PASSWORD=wrong ansible web1 --vault-password-file ./vault-password.sh -m debug -a "$show" 2>&1 | grep -oiE 'decryption failed' | head -1)"
   say "- Files on disk that contain the password: $(grep -rlF "$ANSIBLE_VAULT_PASSWORD" . ~/.ansible 2>/dev/null | wc -l)"
 }
