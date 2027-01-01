@@ -1,0 +1,47 @@
+# Asks the system for an answer the way a user does, from outside the app: through the ingress, with HTTPS.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: blackbox }
+data:
+  blackbox.yml: |
+    modules:
+      taskflow:
+        prober: http
+        timeout: 5s
+        http:
+          headers: { Host: taskflow.localtest.me }
+          # The lab's certificate is self-signed. We still read its expiry date, which is what the alert needs.
+          tls_config: { server_name: taskflow.localtest.me, insecure_skip_verify: true }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: blackbox }
+spec:
+  selector: { matchLabels: { app: blackbox } }
+  template:
+    metadata: { labels: { app: blackbox } }
+    spec:
+      containers:
+        - name: blackbox
+          image: prom/blackbox-exporter:v0.27.0
+          args: ["--config.file=/etc/blackbox/blackbox.yml"]
+          ports: [{ containerPort: 9115 }]
+          volumeMounts: [{ name: config, mountPath: /etc/blackbox }]
+          resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 64Mi } }
+      volumes: [{ name: config, configMap: { name: blackbox } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: blackbox }
+spec:
+  selector: { app: blackbox }
+  ports: [{ port: 9115 }]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata: { name: taskflow, labels: { release: monitoring } }
+spec:
+  interval: 15s
+  module: taskflow
+  prober: { url: "blackbox.monitoring.svc:9115" }
+  targets: { staticConfig: { static: ["https://ingress-nginx-controller.ingress-nginx.svc/tasks"] } }

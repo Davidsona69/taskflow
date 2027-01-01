@@ -1,0 +1,38 @@
+# promtool test rules: each alert is fed made-up numbers and must fire, or stay silent, at the right moment.
+rule_files: [rules.yaml]
+evaluation_interval: 30s
+tests:
+  - name: 5% errors page after two minutes
+    interval: 30s
+    input_series:
+      - { series: 'http_requests_total{status="200"}', values: "0+95x60" }
+      - { series: 'http_requests_total{status="500"}', values: "0+5x60" }
+    alert_rule_test:
+      - { eval_time: 1m, alertname: ErrorBudgetBurnFast }
+      - eval_time: 5m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, team: taskflow }
+            exp_annotations: { summary: "5% of requests are failing", runbook_url: "https://github.com/Davidsona69/taskflow/blob/main/docs/runbooks/slo-burn.md" }
+  - name: no errors, no alert, and the ratio is 0 instead of missing
+    interval: 30s
+    input_series: [{ series: 'http_requests_total{status="200"}', values: "0+100x60" }]
+    alert_rule_test: [{ eval_time: 20m, alertname: ErrorBudgetBurnFast }]
+    promql_expr_test:
+      - { expr: "job:slo_error_ratio:rate5m", eval_time: 10m, exp_samples: [{ labels: 'job:slo_error_ratio:rate5m', value: 0 }] }
+  - name: a spike of one minute after a quiet hour wakes nobody
+    interval: 30s
+    input_series:
+      - { series: 'http_requests_total{status="200"}', values: "0+1000x120 120000+1000x20" }
+      - { series: 'http_requests_total{status="500"}', values: "0+0x120 400+400x1 800+0x18" }
+    alert_rule_test: [{ eval_time: 65m, alertname: ErrorBudgetBurnFast }]
+  - name: nobody is serving, although no error is counted
+    interval: 30s
+    input_series: [{ series: 'kube_deployment_status_replicas_available{deployment="taskflow"}', values: "3x10 0x20" }]
+    alert_rule_test:
+      - { eval_time: 5m, alertname: NobodyIsServing }
+      - eval_time: 7m
+        alertname: NobodyIsServing
+        exp_alerts:
+          - exp_labels: { severity: page, team: taskflow, deployment: taskflow }
+            exp_annotations: { summary: "No copy of the API can serve. Every user gets an error", runbook_url: "https://github.com/Davidsona69/taskflow/blob/main/docs/runbooks/slo-burn.md" }
