@@ -79,7 +79,7 @@ drain() { # workers: time 10,000 messages and print the depth every 2 seconds
 load() {
   up -f docker-compose.yml
   say "## Session 4: load"; say ""
-  sql "INSERT INTO tasks (title) SELECT 'task ' || n FROM generate_series(1, 10000) n"
+  sql "INSERT INTO tasks (name) SELECT 'task ' || n FROM generate_series(1, 10000) n"
   say "### TC 4.3: a backlog of 10,000 messages"
   say "| Workers | Seconds to clear | Messages a second | Each worker | Queue depth every 2 s |"; say "|---|---|---|---|---|"
   for workers in 1 2 4; do

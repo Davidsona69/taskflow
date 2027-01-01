@@ -82,6 +82,25 @@ def test_a_migration_never_runs_twice(client, stack):
     assert migrate.run("before", stack[0]) == []
 
 
+def test_the_api_works_before_and_after_the_old_column_is_gone(client, stack):
+    def columns():
+        with main.cursor() as cur:
+            cur.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'tasks'"
+            )
+            return {name for (name,) in cur.fetchall()}
+
+    assert client.post("/tasks", json={"title": "before"}).status_code == 201
+    assert columns() == {"id", "title", "name", "done"}
+    migrate.run("after", stack[0])
+    assert client.post("/tasks", json={"title": "after"}).status_code == 201
+    assert columns() == {"id", "name", "done"}
+    assert [t["title"] for t in client.get("/tasks?limit=2").json()] == [
+        "after",
+        "before",
+    ]
+
+
 def test_a_message_that_is_not_json_is_dead_lettered_at_once(client):
     worker.queue.rpush(worker.QUEUE, b"not json")
     drain()

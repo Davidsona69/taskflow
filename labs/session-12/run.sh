@@ -23,7 +23,7 @@ arena() { # everything: cluster, ingress with HTTPS, monitoring, TaskFlow, load,
   quiet kubectl rollout status -n ingress-nginx deployment/ingress-nginx-controller --timeout=180s
   taskflow_up --set ingress.enabled=true --set ingress.tls.enabled=true --set autoscaling.enabled=false
   quiet kubectl apply -f deploy/monitoring/alerts.yaml; quiet kubectl apply -n monitoring -f deploy/monitoring/probe.yaml
-  kubectl exec postgres-0 -- psql -qU taskflow -c "INSERT INTO tasks (title) SELECT 'x' FROM generate_series(1, 50)"
+  kubectl exec postgres-0 -- psql -qU taskflow -c "INSERT INTO tasks (name) SELECT 'x' FROM generate_series(1, 50)"
   load_start load 30 1500s "https://$INGRESS/tasks" HOST=$HOST
   quiet kubectl run user --image=curlimages/curl:8.17.0 --restart=Never --overrides='{"spec":{"nodeSelector":{"kubernetes.io/hostname":"taskflow-control-plane"},"tolerations":[{"operator":"Exists"}],"containers":[{"name":"user","image":"curlimages/curl:8.17.0","command":["sh","-c","while true; do echo \"$(date +%s) $(curl -s -m 5 -o /dev/null -w \"%{http_code} %{time_total}\" --cacert /ca/tls.crt --connect-to '$HOST':443:'$INGRESS':443 https://'$HOST'/tasks)\"; sleep 1; done"],"volumeMounts":[{"name":"ca","mountPath":"/ca"}]}],"volumes":[{"name":"ca","configMap":{"name":"good-certificate"}}]}}'
   targets_up 5; until [ "$(number 'count(job:slo_error_ratio:rate1h)')" = 1 ] && [ "$(number 'probe_success')" = 1 ]; do sleep 5; done
