@@ -46,7 +46,7 @@ cardinality() {
   cluster_up
   sed -i 's/route = getattr(request.scope.get("route"), "path", "unmatched")/route = request.url.path/' src/telemetry.py; grep -q 'route = request.url.path' src/telemetry.py
   quiet docker build -t taskflow:raw-path .; quiet kind load docker-image taskflow:raw-path --name taskflow
-  monitoring_up $LIGHT; taskflow_up --set autoscaling.enabled=false; targets_up 5
+  monitoring_up $LIGHT; taskflow_up --set autoscaling.enabled=false --set monitoring.sampleLimit=0; targets_up 5
   kubectl exec postgres-0 -- psql -qU taskflow -c "INSERT INTO tasks (name) SELECT 'x' FROM generate_series(1, 6000)"
   say "## TC 11.1: an id in a label"; say ""; say "6,000 requests to /tasks/1/complete, /tasks/2/complete and so on, twice."; say ""
   say "| Label used for the address | Request series | All series in Prometheus | Memory of Prometheus (MB) | Size of one /metrics answer (KB) |"; say "|---|---|---|---|---|"
@@ -56,6 +56,10 @@ cardinality() {
   quiet helm upgrade taskflow charts/taskflow --reuse-values --set image.tag=raw-path --atomic --timeout 3m; targets_up 5
   SCRIPT=complete.js load_start bad 100 60s http://taskflow; quiet load_result bad; row "the real path"
   say ""; say "The query that finds the culprit, \`topk(3, count by (__name__) ({__name__=~\".+\"}))\`:"; code "$(kubectl get --raw "/api/v1/namespaces/monitoring/services/monitoring-kube-prometheus-prometheus:9090/proxy/api/v1/query?query=$(jq -rn '"topk(3, count by (__name__) ({__name__=~\".+\"}))" | @uri')" | jq -r '.data.result[] | "\(.value[1])  \(.metric.__name__)"')"
+  # The guardrail from the post-mortem. "up" is 0 for a copy whose answer was refused.
+  quiet helm upgrade taskflow charts/taskflow --reuse-values --set monitoring.sampleLimit=5000 --atomic --timeout 3m; sleep 90
+  SCRIPT=complete.js load_start limited 100 30s http://taskflow; quiet load_result limited; sleep 35
+  say ""; say "With a limit of 5,000 for each copy: $(number 'count(up{service="taskflow"} == 0)') of $(number 'count(up{service="taskflow"})') copies are refused, and TaskFlow itself has $(number 'count(up{service="taskflow"})') copies serving users as before."
 }
 
 queue() {
