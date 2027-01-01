@@ -37,7 +37,7 @@ admission() {
   cluster_up; registry=kind-registry:5000; echo "127.0.0.1 kind-registry" | quiet sudo tee -a /etc/hosts
   quiet docker run -d --name kind-registry --network kind -p 5000:5000 registry:3
   for node in $(kind get nodes --name taskflow); do docker exec "$node" sh -c "mkdir -p /etc/containerd/certs.d/$registry && printf '[host.\"http://$registry\"]\n' > /etc/containerd/certs.d/$registry/hosts.toml"; done
-  push() { docker save "$1" -o "$OUT/image.tar"; docker run --rm --network host -v "$OUT:/o:ro" gcr.io/go-containerregistry/crane:v0.20.6 push --insecure /o/image.tar "$registry/$2" 2>>"$OUT/commands.log" | sed 's/.*@//'; }
+  push() { quiet docker tag "$1" "localhost:5000/$2"; docker push "localhost:5000/$2" 2>>"$OUT/commands.log" | grep -oE 'sha256:[0-9a-f]{64}' | tail -1; }
   OUT=$(realpath "$OUT") REPORT=$(realpath "$REPORT"); good=$(push taskflow:1.0.0 taskflow:good)
   printf 'FROM taskflow:1.0.0\nLABEL changed-by=an-attacker\n' | quiet docker build -t taskflow:evil -; evil=$(push taskflow:evil taskflow:evil)
   cd "$OUT"; export COSIGN_PASSWORD=""; for who in ours theirs; do quiet cosign generate-key-pair --output-key-prefix "$who"; done
@@ -83,7 +83,7 @@ admission() {
 cve() {
   quiet docker build -t taskflow:today .
   # An image from "half a year ago": the same code, with the version of Starlette that people had then.
-  printf 'FROM taskflow:today\nUSER 0\nRUN pip install -q --no-deps --target /deps --upgrade starlette==1.2.1\nUSER 10001\n' | quiet docker build -t taskflow:older -
+  printf 'FROM taskflow:today\nUSER 0\nRUN rm -rf /deps/starlette* && pip install -q --no-deps --target /deps starlette==1.2.1\nUSER 10001\n' | quiet docker build -t taskflow:older -
   mkdir -p "$OUT/sboms"
   for env in dev:today staging:today prod:older; do
     docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro anchore/syft:v1.58.0 scan "docker:taskflow:${env#*:}" -q -o cyclonedx-json >"$OUT/sbom.json"
