@@ -92,7 +92,11 @@ PY
   say "| read any other configmap | $(can get configmaps/other) |"
   say "| read secrets | $(can get secrets) |"
   say "| delete pods | $(can delete pods) |"
-  say ""; say "### TC 6.4: who has too much power"; say ""; say "$(bash scripts/rbac_audit.sh)"
+  say ""; say "### TC 6.4: who has too much power"; say ""
+  say "In the cluster as it was made: $(bash scripts/rbac_audit.sh | tail -n +3 | wc -l) accounts."; say ""
+  quiet kubectl create serviceaccount old-deploy-bot; quiet kubectl create clusterrolebinding old-deploy-bot --clusterrole=cluster-admin --serviceaccount=default:old-deploy-bot
+  quiet kubectl create serviceaccount wildcard-bot; quiet kubectl create role everything --verb='*' --resource=pods; quiet kubectl create rolebinding wildcard-bot --role=everything --serviceaccount=default:wildcard-bot
+  say "After adding two accounts that should be found:"; say ""; say "$(bash scripts/rbac_audit.sh)"
   say ""; say "## Quotas"; quiet kubectl apply -f deploy/base/quota.yaml; sleep 5
   code "$(kubectl describe quota team-quota)"
   quiet kubectl run forgot-limits --image=taskflow:1.0.0 --command -- sleep 300
