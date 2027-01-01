@@ -5,6 +5,6 @@ podDisruptionBudget: { enabled: false }
 worker: { replicaCount: 1 }
 env: { logLevel: debug }
 resources:
-  requests: { cpu: 50m, memory: 96Mi }
+  requests: { cpu: 50m, memory: 80Mi }
   limits: { memory: 192Mi }
 ingress: { host: taskflow.dev.localtest.me }
