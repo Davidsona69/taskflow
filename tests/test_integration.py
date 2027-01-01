@@ -134,6 +134,12 @@ def test_users_do_not_notice_that_the_database_closed_our_connections(client, st
     assert client.get("/tasks").status_code == 200
 
 
+def test_busy_connections_are_counted(client):
+    with main.cursor():
+        assert "db_connections_busy 1.0" in client.get("/metrics").text
+    assert "db_connections_busy 0.0" in client.get("/metrics").text
+
+
 def test_a_migration_never_runs_twice(client, stack):
     assert migrate.run("before", stack[0]) == []
 

@@ -32,6 +32,7 @@ POOL_WAIT_SECONDS = 5
 pool: database.Pool | None = None
 # The pool raises an error when every connection is busy. The semaphore makes requests wait their turn.
 free_connections = BoundedSemaphore(POOL_SIZE)
+telemetry.CONNECTIONS_ALLOWED.set(POOL_SIZE)
 queue = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
 
 
@@ -45,12 +46,13 @@ def cursor():
     if not free_connections.acquire(timeout=POOL_WAIT_SECONDS):
         raise PoolError("every database connection is busy")
     try:
-        conn = pool.getconn()
-        try:
-            with conn.cursor() as cur:
-                yield cur
-        finally:
-            pool.putconn(conn)  # returning the connection matters
+        with telemetry.CONNECTIONS_BUSY.track_inprogress():
+            conn = pool.getconn()
+            try:
+                with conn.cursor() as cur:
+                    yield cur
+            finally:
+                pool.putconn(conn)  # returning the connection matters
     finally:
         free_connections.release()
 

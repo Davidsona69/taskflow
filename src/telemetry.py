@@ -25,6 +25,12 @@ LATENCY = Histogram(
     ["method", "route"],
     buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
 )
+CONNECTIONS_BUSY = Gauge(
+    "db_connections_busy", "Database connections that a request is using right now"
+)
+CONNECTIONS_ALLOWED = Gauge(
+    "db_connections_allowed", "Database connections this copy may have"
+)
 QUEUE_DEPTH = Gauge("taskflow_queue_depth", "Completion messages waiting")
 DEAD_LETTERS = Gauge("taskflow_dead_letters", "Completion messages given up on")
 COMPLETED = Counter("taskflow_completions_total", "Messages handled", ["result"])

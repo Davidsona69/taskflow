@@ -89,3 +89,14 @@ spec:
           for: 3m
           labels: { severity: ticket, team: taskflow }
           annotations: { summary: "Work on {{ $labels.instance }} waits for the CPU more than half of the time" }
+        # Both come from post-mortems: docs/postmortems/.
+        - alert: DatabaseConnectionsBusy
+          expr: sum(db_connections_busy) / sum(db_connections_allowed) > 0.8
+          for: 2m
+          labels: { severity: ticket, team: taskflow }
+          annotations: { summary: "{{ $value | humanizePercentage }} of the database connections are in use. Soon requests have to wait for one" }
+        - alert: SeriesDoubled
+          expr: prometheus_tsdb_head_series > 2 * (prometheus_tsdb_head_series offset 1d)
+          for: 10m
+          labels: { severity: ticket, team: taskflow }
+          annotations: { summary: "Prometheus keeps twice as many series as yesterday. Probably a label has too many different values" }
