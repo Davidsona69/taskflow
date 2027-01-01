@@ -59,8 +59,8 @@ tests:
           - exp_labels: { severity: ticket, team: taskflow }
             exp_annotations: { summary: "100% of the database connections are in use. Soon requests have to wait for one" }
   - name: a label with too many values
-    interval: 10m
-    input_series: [{ series: prometheus_tsdb_head_series, values: "38729x150 144620x20" }]
+    interval: 1m # Prometheus forgets a number after 5 minutes, so a longer interval would leave gaps.
+    input_series: [{ series: prometheus_tsdb_head_series, values: "38729x1500 144620x200" }]
     alert_rule_test:
       - { eval_time: 1d, alertname: SeriesDoubled }
       - eval_time: 27h
