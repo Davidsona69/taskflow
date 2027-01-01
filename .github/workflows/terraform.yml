@@ -1,0 +1,60 @@
+# Plans every infrastructure change on its pull request, and applies it only after the merge.
+# There is no cloud account, so each job starts LocalStack, a stand-in for AWS. With a real account, only the
+# "Start LocalStack" step would go, replaced by a login through OpenID Connect, without a stored key.
+name: terraform
+
+on:
+  pull_request: { paths: ["infra/**", ".github/workflows/terraform.yml"] }
+  push: { branches: [main], paths: ["infra/**"] }
+
+permissions:
+  contents: read
+
+concurrency: # never two applies at once
+  group: terraform-${{ github.ref }}
+
+env: { TF_IN_AUTOMATION: "1" }
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - run: terraform fmt -check -recursive infra
+      - name: Check the rules, including our own CostCentre rule
+        run: pipx run --spec checkov==3.4.20 checkov -d infra --external-checks-dir infra/policies --compact --quiet
+      - name: Start LocalStack
+        run: source infra/localstack.sh && env | grep ^AWS_ >> "$GITHUB_ENV"
+      - name: Plan
+        working-directory: infra/environments/dev
+        run: |
+          terraform init
+          terraform validate
+          terraform plan -no-color -out=tfplan | tee plan.txt
+          { echo "### What this pull request changes in dev"; echo '```'; head -c 60000 plan.txt; echo '```'; } | tee comment.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Show it on the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        working-directory: infra/environments/dev
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh pr comment "${{ github.event.number }}" -R "$GITHUB_REPOSITORY" --body-file comment.md --edit-last --create-if-none
+
+  apply:
+    needs: plan
+    if: github.ref == 'refs/heads/main'
+    environment: production # needs a reviewer, set in the repository's settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - name: Start LocalStack
+        run: source infra/localstack.sh && env | grep ^AWS_ >> "$GITHUB_ENV"
+      - working-directory: infra/environments/dev
+        run: terraform init && terraform apply -auto-approve
