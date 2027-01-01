@@ -42,8 +42,8 @@ docker run -d --name lab3-db --network lab3 -e POSTGRES_USER=taskflow -e POSTGRE
 {
   echo "## Session 3: three images of the same commit"
   echo
-  echo "| Image | Size (MB) | First build (s) | Rebuild after a source change (s) | HIGH/CRITICAL | of which fixable | Runs as | Health |"
-  echo "|---|---|---|---|---|---|---|---|"
+  echo "| Image | Unpacked (MB) | Compressed (MB) | First build (s) | Rebuild after a source change (s) | HIGH/CRITICAL | of which fixable | Runs as | Health |"
+  echo "|---|---|---|---|---|---|---|---|---|"
 } >"$OUT/summary.md"
 
 for name in naive production small; do
@@ -57,14 +57,18 @@ for name in naive production small; do
   # A real edit. `touch` alone changes nothing, because BuildKit compares content, not dates.
   echo "# changed by the lab" >>"$context/src/main.py"
   again=$(build "$name" "$context/$file" "$context")
-  size=$(($(docker image inspect --format '{{.Size}}' "taskflow:$name") / 1000000))
+  # Two sizes: what a node stores on disk, and what travels over the network.
+  box=$(docker create "taskflow:$name")
+  unpacked=$(($(docker export "$box" | wc -c) / 1000000))
+  docker rm "$box" >/dev/null
+  compressed=$(($(docker save "taskflow:$name" | gzip -1 | wc -c) / 1000000))
   trivy image --quiet --scanners vuln --severity HIGH,CRITICAL --format json -o "$OUT/trivy-$name.json" "taskflow:$name"
   found=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$OUT/trivy-$name.json")
   fixable=$(jq '[.Results[]?.Vulnerabilities[]? | select(.FixedVersion // "" != "")] | length' "$OUT/trivy-$name.json")
   user=$(docker run --rm "taskflow:$name" id -u)
   # The naive image has no HEALTHCHECK, so there is nothing for Docker to report.
   state=$([ "$name" = naive ] && echo "no check" || healthy "taskflow:$name")
-  echo "| $name | $size | $first | $again | $found | $fixable | $user | $state |" >>"$OUT/summary.md"
+  echo "| $name | $unpacked | $compressed | $first | $again | $found | $fixable | $user | $state |" >>"$OUT/summary.md"
 done
 
 syft -q taskflow:production -o cyclonedx-json >"$OUT/sbom.json"
@@ -89,7 +93,7 @@ docker build -q --secret id=s,src="$WORK/leak/secret.txt" -f "$WORK/leak/safe" -
 
 {
   echo
-  echo "**SBOM of the production image:** $(jq '.components | length' "$OUT/sbom.json") components"
+  echo "**SBOM of the production image:** $(jq '[.components[] | select(.type == "library")] | length' "$OUT/sbom.json") packages"
   echo
   echo "### Is a deleted secret still in the image?"
   echo
