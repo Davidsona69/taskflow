@@ -58,19 +58,19 @@ A machine followed our own instructions, from a clean copy:
 | Way out to the internet (NAT) | 1: 35 | 3: 105 |
 | Entrance | 18 | 18 |
 | PostgreSQL | one zone: 50 | two zones: 101 |
-| Redis | 1: 20 | 2: 39 |
-| **Together** | **$353** | **$571, or 62% more** |
+| Redis | 1: 25 | 2: 50 |
+| **Together** | **$358** | **$581, or 62% more** |
 
 Without disks and traffic, which are a few dollars.
 
-**The $218 are the small part.** Three numbers matter more:
+**The $223 are the small part.** Three numbers matter more:
 
 - **Our own alerts need 71 to 188 seconds to notice that users have trouble.** With 4.3 minutes a month, most of it is gone before a phone rings. So no person may be needed: every fault has to repair itself. That is months of work, not a setting.
 - **AWS itself promises 99.95%** for this database in two zones ([AWS](https://aws.amazon.com/rds/sla/historical/), an earlier version of the text), and a switch to the second one typically takes 60 to 120 seconds
   ([AWS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html)). Two or three switches use up the month. We can't promise more than what we stand on.
 - **Somebody awake at all times** needs about five people who take turns.
 
-**To a product manager:** "For 39 more minutes a month, you pay $218 and give up several months of new features. Who would notice? Somebody whose task list doesn't open tries again after a minute. Their own phone connection fails more often than that. For a hospital or for payments,
+**To a product manager:** "For 39 more minutes a month, you pay $223 more and give up several months of new features. Who would notice? Somebody whose task list doesn't open tries again after a minute. Their own phone connection fails more often than that. For a hospital or for payments,
 I would say yes. For a task list, I suggest we stay at 99.9%, and spend the money on the second database only. That removes our most likely long outage for $50 a month."
 
 **Where more stops helping:** when our failures become rarer than those between the user and us, such as their Wi-Fi or a phone without signal. From then on, people can't tell the difference.
