@@ -21,6 +21,21 @@ slower. After the real repair, 0 of 1,351 failed.
 - **The alert for too many series** was right, and its test was wrong: the made-up numbers had gaps, so Prometheus forgot them in between.
 - **Both test machines** in the pipeline ran all the tests. Each was green, and the splitting saved nothing.
 
+- **The alarm for a stopped release** never rang. It waited for the word `Degraded`, which Argo Rollouts shows on the screen. In its numbers, the same program says `Abort`. Our test was green, because we had typed the same wrong word into its made-up numbers.
+
+*Learned:* a test with made-up numbers shows that the alarm understands what we made up. Only a real fault shows the rest.
+
+## It was set up, but it never worked
+
+Session 15 had the most faults of all, and none of them gave an error message.
+
+- **The message from Git to Argo CD** never arrived. Our Git server refuses to call addresses inside its own network, and says so only in its log. We noticed it because a revert took 360 seconds. Now the lab sends a test message first.
+- **A deleted production came back without tables.** Every copy said "ready", and every request failed. The tables were made by a job around each release, and Argo CD leaves such jobs out when it repairs something.
+- **A bad release that nobody stopped.** The made-up users had gone home before it began. Without users, there is nothing to judge. A real release at three in the morning has the same problem.
+- **The repair waited behind the fault.** After a bad release, `git revert` did nothing for 15 minutes, because Argo CD was still trying the bad commit again and again. The setting that changes this is off by default.
+
+*Learned:* "no error" is not the same as "it works". Each part needs one moment in which we see it do its job.
+
 ## The tools have mistakes too
 
 - **Kyverno 1.20.0 doesn't end exceptions.** An exception with yesterday's date still worked. The manual says that exceptions must expire. We would have believed it, if we had not waited to see. We now have them deleted by a label with a date.
