@@ -1,0 +1,19 @@
+# An identity for the API that can read one named setting and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: taskflow }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: taskflow-reader }
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["taskflow-config"] # this one object, not every configmap
+    verbs: ["get", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: taskflow-reader }
+subjects: [{ kind: ServiceAccount, name: taskflow }]
+roleRef: { kind: Role, name: taskflow-reader, apiGroup: rbac.authorization.k8s.io }
