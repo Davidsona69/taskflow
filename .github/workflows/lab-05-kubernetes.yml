@@ -1,0 +1,31 @@
+# Runs the Session 5 experiments on GitHub's machines. Start it by hand, or push to lab/session-05.
+name: lab 05 kubernetes
+
+on:
+  workflow_dispatch:
+  push: { branches: [lab/session-05] }
+
+permissions:
+  contents: read
+
+jobs:
+  experiments:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { part: [probes, failures, rollout] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with: { version: v0.33.0, install_only: true }
+      - run: labs/session-05/run.sh ${{ matrix.part }}
+      - if: always()
+        run: cat "lab-results/session-05/${{ matrix.part }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: tail -40 lab-results/session-05/commands.log; kubectl get pods -A; kubectl get events | tail -20
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "session-05-${{ matrix.part }}", path: lab-results/session-05 }
