@@ -34,6 +34,39 @@ capabilities: { drop: ["ALL"] }
 - { name: LOG_LEVEL, value: {{ .Values.env.logLevel | quote }} }
 - { name: APP_VERSION, value: {{ .Values.image.tag | quote }} }
 - { name: REDIS_URL, value: {{ .Values.redis.url | quote }} }
+{{- if .Values.vault.enabled }}
+- { name: DATABASE_URL_FILE, value: /vault/secrets/database-url }
+{{- else }}
 - name: DATABASE_URL
   value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ .Values.database.host }}:5432/$(POSTGRES_DB)
+{{- end }}
+{{- end -}}
+
+{{/* Without Vault, the user and password come from a Kubernetes Secret, as environment variables. */}}
+{{- define "taskflow.envFrom" -}}
+{{- if not .Values.vault.enabled }}
+envFrom: [{ secretRef: { name: {{ .Values.database.secretName }} } }]
+{{- end }}
+{{- end -}}
+
+{{/* With Vault, a helper container next to ours fetches them, writes the file, and keeps it up to date. */}}
+{{- define "taskflow.vault" -}}
+vault.hashicorp.com/agent-inject: "true"
+vault.hashicorp.com/role: {{ .Values.vault.role }}
+vault.hashicorp.com/agent-service-account-token-volume-name: vault-token
+vault.hashicorp.com/template-static-secret-render-interval: {{ .Values.vault.refresh }}
+vault.hashicorp.com/agent-inject-secret-database-url: {{ .Values.vault.path }}
+vault.hashicorp.com/agent-inject-template-database-url: |
+  {{ printf "{{- with secret %q -}}" .Values.vault.path }}
+  postgresql://{{ "{{ .Data.data.username }}:{{ .Data.data.password }}" }}@{{ .Values.database.host }}:5432/taskflow
+  {{ "{{- end -}}" }}
+{{- end -}}
+
+{{/* The pod's proof of who it is, made for Vault alone. Kubernetes itself would not accept it. */}}
+{{- define "taskflow.vaultVolumes" -}}
+{{- if .Values.vault.enabled }}
+volumes:
+  - name: vault-token
+    projected: { sources: [{ serviceAccountToken: { path: token, audience: vault, expirationSeconds: 7200 } }] }
+{{- end }}
 {{- end -}}

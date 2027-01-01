@@ -5,6 +5,7 @@ import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -78,6 +79,30 @@ def test_a_message_from_the_previous_version_still_works(client):
     assert dead_letters() == []
 
 
+def test_the_api_follows_a_change_of_user_without_a_restart(
+    client, stack, monkeypatch, tmp_path
+):
+    """What a planned password rotation does: a second user appears, and the file Vault writes changes."""
+    with main.cursor() as cur:
+        cur.execute("CREATE ROLE next_user LOGIN PASSWORD 'next' IN ROLE CURRENT_USER")
+    address = urlsplit(stack[0])
+    file = tmp_path / "database-url"
+    file.write_text(
+        address._replace(
+            netloc=f"next_user:next@{address.hostname}:{address.port}"
+        ).geturl()
+    )
+    monkeypatch.setenv("DATABASE_URL_FILE", str(file))
+
+    def who():
+        with main.cursor() as cur:
+            cur.execute("SELECT session_user")
+            return cur.fetchone()[0]
+
+    who()  # the last use of a connection that still belongs to the old user
+    assert who() == "next_user"
+
+
 def test_a_migration_never_runs_twice(client, stack):
     assert migrate.run("before", stack[0]) == []
 
@@ -133,7 +158,7 @@ def test_an_idle_worker_keeps_running(client, caplog):
 
 
 def test_a_database_outage_does_not_use_up_retries(client, monkeypatch):
-    monkeypatch.setattr(worker, "DSN", "postgresql://nobody@localhost:1/none")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@localhost:1/none")
     monkeypatch.setattr(worker, "OUTAGE_PAUSE_SECONDS", 0)
     worker.handle(b'{"id": 1}')
     assert worker.queue.lrange(worker.QUEUE, 0, -1) == [b'{"id": 1}']

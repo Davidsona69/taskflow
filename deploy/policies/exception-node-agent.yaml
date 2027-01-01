@@ -1,0 +1,18 @@
+# TC 14.5: one named program may be privileged, in one namespace, until one date.
+# How to ask for an exception, and who decides, is in docs/security-policy.md.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: node-agent
+  namespace: policy-exceptions # Kyverno ignores exceptions anywhere else, and only admins may write here
+  annotations:
+    requested-by: platform team
+    reason: the disk health agent reads the machine's devices, which needs a privileged container
+    approved-by: David
+spec:
+  policyRefs: [{ name: pod-baseline, kind: ValidatingPolicy }]
+  matchConditions: # every one of these must be true, so the exception fits this program and nothing else
+    - { name: one-namespace, expression: "object.metadata.namespace == 'node-agents'" }
+    - { name: one-program, expression: "object.metadata.?labels.?app.orValue('') == 'disk-agent'" }
+    - { name: one-exact-image, expression: "object.spec.containers.all(c, c.image.startsWith('busybox@sha256:'))" }
+  expiresAt: "2027-02-01T00:00:00Z"

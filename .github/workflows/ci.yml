@@ -119,9 +119,20 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: true
-      - env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: echo "Published \`$IMAGE@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+      # Signed without a key: GitHub vouches for this workflow, and a public log records the signature. The cluster
+      # accepts only images with this signature (deploy/policies/signed-images.yaml).
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        id: syft
+      - name: Sign the image and attach the list of its contents
+        env: { DIGEST: "${{ steps.push.outputs.digest }}", SYFT: "${{ steps.syft.outputs.cmd }}" }
+        run: |
+          cosign sign --yes --recursive "$IMAGE@$DIGEST"
+          "$SYFT" scan "registry:$IMAGE@$DIGEST" -q -o cyclonedx-json=sbom.json
+          cosign attest --yes --type cyclonedx --predicate sbom.json "$IMAGE@$DIGEST"
+          echo "Published and signed \`$IMAGE@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: sbom, path: sbom.json }
 
   promote-dev:
     name: promote to dev

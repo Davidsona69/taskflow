@@ -18,7 +18,7 @@ cluster_up() { # creates the three-node cluster and loads two versions of the im
   quiet kind load docker-image taskflow:1.0.0 taskflow:1.1.0 --name taskflow
 }
 deploy_base() {
-  quiet kubectl apply -f deploy/base/rbac.yaml -f deploy/base/datastores.yaml -f deploy/base/taskflow.yaml
+  quiet scripts/create-secrets.sh; quiet kubectl apply -f deploy/base/rbac.yaml -f deploy/base/datastores.yaml -f deploy/base/taskflow.yaml
   quiet kubectl rollout status statefulset/postgres --timeout=180s
   quiet kubectl rollout status deployment/taskflow --timeout=180s
   quiet kubectl rollout status deployment/taskflow-worker --timeout=180s
@@ -51,7 +51,7 @@ monitoring_up() { # extra settings for the chart
     -n monitoring -f deploy/monitoring/values.yaml --wait --timeout 6m "$@"
 }
 taskflow_up() { # extra settings for the chart. Installs the datastores and TaskFlow, with monitoring
-  quiet kubectl apply -f deploy/base/datastores.yaml
+  quiet scripts/create-secrets.sh; quiet kubectl apply -f deploy/base/datastores.yaml
   quiet kubectl rollout status statefulset/postgres --timeout=180s
   quiet helm upgrade --install taskflow charts/taskflow --set image.repository=taskflow --set monitoring.enabled=true \
     --set ingress.enabled=false --atomic --timeout 4m "$@"

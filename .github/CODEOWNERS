@@ -1,0 +1,5 @@
+# A change here can change what the pipeline may do, or what the cluster accepts, so the owner must look at it.
+/.github/          @Davidsona69
+/deploy/policies/  @Davidsona69
+/deploy/vault/     @Davidsona69
+/scripts/          @Davidsona69

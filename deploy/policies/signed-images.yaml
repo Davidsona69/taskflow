@@ -1,0 +1,24 @@
+# TaskFlow's images must be signed by our own pipeline, running on main. Nobody holds a key that could be stolen:
+# GitHub vouches for who signed, and the signature names the exact workflow.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata: { name: signed-images }
+spec:
+  failurePolicy: Fail # if the check itself breaks, nothing gets in
+  validationActions: [Deny]
+  webhookConfiguration: { timeoutSeconds: 30 }
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  matchImageReferences:
+    - glob: "ghcr.io/davidsona69/taskflow*"
+  attestors:
+    - name: pipeline
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/Davidsona69/taskflow/.github/workflows/ci.yml@refs/heads/main
+  validations:
+    - message: "signed-images: this image was not signed by TaskFlow's pipeline"
+      expression: images.containers.map(image, verifyImageSignatures(image, [attestors.pipeline])).all(n, n > 0)

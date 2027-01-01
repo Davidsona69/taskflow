@@ -1,0 +1,34 @@
+# What every pod must do before the cluster accepts it. The manual writes this as a "ClusterPolicy", which Kyverno
+# now calls deprecated. This is its replacement. Three gaps in the manual's version are closed here:
+# - it looks at init containers too, not only at the normal ones
+# - an image without any tag counts as :latest, because that is what it means
+# - "not root" may be set once for the whole pod, which is how our own pods do it
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata: { name: pod-baseline }
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector: # the cluster's own tools have their own rules
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, local-path-storage, kyverno, vault, monitoring, ingress-nginx, cert-manager, argocd, argo-rollouts, chaos-mesh]
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  variables:
+    - name: containers
+      expression: object.spec.containers + object.spec.?initContainers.orValue([])
+    - name: podNotRoot
+      expression: object.spec.?securityContext.?runAsNonRoot.orValue(false)
+  validations:
+    - message: "require-non-root: set runAsNonRoot to true"
+      expression: variables.containers.all(c, c.?securityContext.?runAsNonRoot.orValue(variables.podNotRoot))
+    - message: "disallow-latest-tag: name an exact version or a digest, never :latest"
+      expression: >-
+        variables.containers.all(c, c.image.contains('@sha256:') ||
+        (c.image.split('/').reverse()[0].contains(':') && !c.image.endsWith(':latest')))
+    - message: "require-memory-limit: every container needs a memory limit"
+      expression: variables.containers.all(c, c.?resources.?limits.?memory.hasValue())
+    - message: "disallow-privileged: a privileged container controls the whole machine"
+      expression: variables.containers.all(c, !c.?securityContext.?privileged.orValue(false))

@@ -1,12 +1,5 @@
 # PostgreSQL keeps data, so it is a StatefulSet with its own disk. Redis is a plain Deployment.
-apiVersion: v1
-kind: Secret
-metadata: { name: db-credentials }
-stringData: # practice values only; Session 14 takes them out of Git
-  POSTGRES_USER: taskflow
-  POSTGRES_PASSWORD: replace-in-session-14
-  POSTGRES_DB: taskflow
----
+# The password comes from the Secret "db-credentials", made by scripts/create-secrets.sh.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata: { name: postgres }
@@ -17,10 +10,12 @@ spec:
   template:
     metadata: { labels: { app: postgres } }
     spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70 } # the image's own "postgres" user
       containers:
         - name: postgres
           image: postgres:16-alpine
           envFrom: [{ secretRef: { name: db-credentials } }]
+          env: [{ name: PGDATA, value: /var/lib/postgresql/data/pgdata }] # a folder of its own, which that user may create
           args: ["-c", "max_connections=100"]
           ports: [{ containerPort: 5432, name: pg }]
           # "-h": ask over the network. During its first setup PostgreSQL already answers inside its own container.
@@ -53,6 +48,7 @@ spec:
   template:
     metadata: { labels: { app: redis } }
     spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 1000 } # the image's own "redis" user
       containers:
         - name: redis
           image: redis:7-alpine

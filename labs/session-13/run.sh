@@ -32,7 +32,7 @@ PY
   esac
   quiet docker build -t "taskflow:$1" "$dir"; quiet kind load docker-image "taskflow:$1" --name taskflow
 }
-datastores() { quiet kubectl apply -f deploy/base/datastores.yaml; quiet kubectl rollout status statefulset/postgres --timeout=180s; quiet kubectl rollout status deployment/redis --timeout=90s; }
+datastores() { quiet scripts/create-secrets.sh; quiet kubectl apply -f deploy/base/datastores.yaml; quiet kubectl rollout status statefulset/postgres --timeout=180s; quiet kubectl rollout status deployment/redis --timeout=90s; }
 release() { helm upgrade --install taskflow charts/taskflow --set image.repository=taskflow --set image.tag="$1" --set ingress.enabled=false --set autoscaling.enabled=false --atomic --timeout 4m "${@:2}"; }
 probe_start() { # one user who asks ten times a second and never stops
   quiet kubectl create configmap probe --from-file=scripts/probe.sh
