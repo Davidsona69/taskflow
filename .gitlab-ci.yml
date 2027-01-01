@@ -1,0 +1,62 @@
+# The same pipeline for GitLab, for comparison. GitHub runs .github/workflows/ci.yml.
+# What is different: GitLab has stages, GitHub has "needs". GitLab starts a new container for each job, so the tools
+# come from an image instead of an action. "parallel: 2" replaces the matrix.
+stages: [static, test, build]
+
+default:
+  image: python:3.12-slim
+  interruptible: true # a newer push stops the older run
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip"
+
+cache:
+  key: { files: [requirements.txt, requirements-dev.txt] }
+  paths: [.pip]
+
+workflow: # once for each merge request, and for main
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+lint:
+  stage: static
+  script:
+    - pip install "$(grep '^ruff==' requirements-dev.txt)"
+    - ruff check .
+    - ruff format --check .
+
+test:
+  stage: test
+  parallel: 2
+  services: [{ name: "postgres:16-alpine", alias: postgres }]
+  variables:
+    POSTGRES_USER: taskflow
+    POSTGRES_PASSWORD: taskflow
+    POSTGRES_DB: taskflow
+    DATABASE_URL: postgresql://taskflow:taskflow@postgres:5432/taskflow
+    COVERAGE_FILE: .coverage.$CI_NODE_INDEX
+  script:
+    - pip install -r requirements.txt -r requirements-dev.txt
+    - pytest -q --ignore=tests/test_integration.py --splits "$CI_NODE_TOTAL" --group "$CI_NODE_INDEX" --cov=src.main --cov-report=
+  artifacts: { paths: [".coverage.*"], expire_in: 1 day }
+
+coverage:
+  stage: test
+  needs: [test]
+  script:
+    - pip install coverage
+    - coverage combine
+    - coverage report --fail-under=70
+  coverage: '/TOTAL.*\s(\d+%)$/'
+
+build:
+  stage: build
+  image: docker:29
+  services: [docker:29-dind]
+  rules: [{ if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH }]
+  script:
+    # GitLab makes this password for each job. It stops working when the job ends.
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
