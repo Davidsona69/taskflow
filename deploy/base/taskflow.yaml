@@ -16,6 +16,8 @@ spec:
         runAsUser: 10001
         seccompProfile: { type: RuntimeDefault }
       terminationGracePeriodSeconds: 30
+      serviceAccountName: taskflow
+      automountServiceAccountToken: false # the app never calls the Kubernetes API, so it gets no key to it
       # Spread the copies over the nodes, so losing one node never loses all of them (TC 5.3).
       topologySpreadConstraints:
         - maxSkew: 1
@@ -30,6 +32,8 @@ spec:
           envFrom: [{ secretRef: { name: db-credentials } }]
           env:
             - { name: APP_VERSION, value: "1.0.0" }
+            # 12 copies at most, 5 connections each: 60 of the 100 that PostgreSQL allows.
+            - { name: DB_POOL_SIZE, value: "5" }
             - { name: REDIS_URL, value: "redis://redis:6379/0" }
             - name: DATABASE_URL
               value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)

@@ -1,0 +1,7 @@
+# Planned work, such as draining a node, must always leave two API pods running.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: taskflow }
+spec:
+  minAvailable: 2
+  selector: { matchLabels: { app: taskflow } }

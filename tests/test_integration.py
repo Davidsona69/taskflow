@@ -4,6 +4,7 @@ import importlib
 import json
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -49,6 +50,14 @@ def dead_letters():
 def test_create_and_list_round_trip(client):
     created = client.post("/tasks", json={"title": "integration"}).json()
     assert any(t["id"] == created["id"] for t in client.get("/tasks").json())
+
+
+def test_more_requests_than_connections_wait_their_turn(client):
+    with ThreadPoolExecutor(max_workers=main.POOL_SIZE * 3) as requests:
+        codes = list(
+            requests.map(lambda _: client.get("/tasks").status_code, range(200))
+        )
+    assert set(codes) == {200}
 
 
 def test_a_completed_task_goes_through_the_queue(client):

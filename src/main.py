@@ -3,11 +3,13 @@ import logging
 import os
 import time
 from contextlib import contextmanager
+from threading import BoundedSemaphore
 
 import psycopg2
 import redis
-from fastapi import FastAPI, HTTPException, Query
-from psycopg2.pool import SimpleConnectionPool
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+from psycopg2.pool import PoolError, ThreadedConnectionPool
 from pydantic import BaseModel
 
 logging.basicConfig(
@@ -21,7 +23,11 @@ DSN = os.environ.get(
 VERSION = os.getenv("APP_VERSION", "dev")
 
 app = FastAPI(title="TaskFlow", version=VERSION)
-pool: SimpleConnectionPool | None = None
+POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "10"))
+POOL_WAIT_SECONDS = 5
+pool: ThreadedConnectionPool | None = None
+# The pool raises an error when every connection is busy. The semaphore makes requests wait their turn.
+free_connections = BoundedSemaphore(POOL_SIZE)
 queue = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
 
 
@@ -32,13 +38,26 @@ class Task(BaseModel):
 
 @contextmanager
 def cursor():
-    conn = pool.getconn()
+    if not free_connections.acquire(timeout=POOL_WAIT_SECONDS):
+        raise PoolError("every database connection is busy")
     try:
-        with conn.cursor() as cur:
-            yield cur
-        conn.commit()
+        conn = pool.getconn()
+        try:
+            with conn.cursor() as cur:
+                yield cur
+            conn.commit()
+        finally:
+            pool.putconn(conn)  # returning the connection matters
     finally:
-        pool.putconn(conn)  # returning the connection matters
+        free_connections.release()
+
+
+@app.exception_handler(PoolError)
+@app.exception_handler(psycopg2.OperationalError)
+def database_unavailable(_request: Request, exc: psycopg2.Error) -> JSONResponse:
+    """503 says try again later. A 500 would say the application itself is broken."""
+    log.error(json.dumps({"event": "db_unavailable", "error": str(exc)[:200]}))
+    return JSONResponse({"detail": "database unavailable"}, status_code=503)
 
 
 @app.on_event("startup")
@@ -46,7 +65,7 @@ def startup() -> None:
     global pool
     for attempt in range(10):
         try:
-            pool = SimpleConnectionPool(1, 10, DSN)
+            pool = ThreadedConnectionPool(1, POOL_SIZE, DSN)
             with cursor() as cur:
                 cur.execute(
                     "CREATE TABLE IF NOT EXISTS tasks ("
