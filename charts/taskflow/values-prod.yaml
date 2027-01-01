@@ -2,4 +2,4 @@
 # 16 copies x 5 database connections = 80 of the 100 that PostgreSQL allows. The manual's 20 would use all of them.
 autoscaling: { enabled: true, minReplicas: 4, maxReplicas: 16, targetCPU: 65 }
 env: { logLevel: info }
-ingress: { host: taskflow.example.com, tls: { enabled: true } }
+ingress: { host: taskflow.example.com, tls: { enabled: true, issuer: letsencrypt-staging } }
