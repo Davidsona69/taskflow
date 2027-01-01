@@ -5,11 +5,12 @@ ENV PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 # Dependencies change rarely and source changes often, so the slow step comes first and stays cached.
 COPY requirements.txt .
-RUN pip install --target /deps -r requirements.txt
+# SOURCE_DATE_EPOCH keeps the install time out of Python's compiled files, so two builds can match.
+RUN SOURCE_DATE_EPOCH=0 pip install --target /deps -r requirements.txt
 
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONPATH=/deps
-RUN useradd -u 10001 -r -s /usr/sbin/nologin appuser
+RUN SOURCE_DATE_EPOCH=0 useradd -u 10001 -r -s /usr/sbin/nologin appuser
 WORKDIR /app
 COPY --from=build /deps /deps
 COPY src/ ./src/
