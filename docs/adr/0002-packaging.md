@@ -1,7 +1,7 @@
-# 0002. Package TaskFlow with Helm
+# ADR 0002: Package TaskFlow with Helm
 
-Date: 2027-01-01
-Status: accepted
+- **Status:** accepted
+- **Date:** 2027-01-01
 
 ## Context
 
