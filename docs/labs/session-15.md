@@ -68,19 +68,19 @@ Nobody can skip a step. `promote.sh prod` has no choice of version: it takes wha
 |---|---|---|---|
 | Good | Complete after 190 s | 100% | 9,901, **0** |
 | 30% of its answers are errors | **Stopped after 63 s** | 10% | 7,801, **48** (0.6%) |
-| CANARY_SLOW |
+| Slow: every answer 0.8 s later, no errors | *not measured yet* | | |
 
 Without the canary, the bad release would have reached everybody, and about 2,300 of the 7,801 would have failed.
 
 ### Two things this experiment found in our own work
 
-**The repair had to wait behind the fault.** After the bad release was stopped, we undid the commit. Nothing happened for 15 minutes. Argo CD was still trying the bad commit again and again, up to ten times, and looks at a newer one only after that. Users noticed nothing, because they were on the old version, but nobody could have released anything. The setting is called `retry.refresh`, and it is off by default. CANARY_REVERT
+**The repair had to wait behind the fault.** After the bad release was stopped, we undid the commit. Nothing happened for 15 minutes. Argo CD was still trying the bad commit again and again, up to ten times, and looks at a newer one only after that. Users noticed nothing, because they were on the old version, but nobody could have released anything. The setting is called `retry.refresh`, and it is off by default. It is switched on now. *The same test with it has not finished yet.*
 
-**The alarm had the wrong word.** "A release was stopped" never rang. On the screen, Argo Rollouts calls that state `Degraded`. In its numbers for Prometheus, the same program calls it `Abort`. Our test for the alarm had been green all along, because we had put the same wrong word into its made-up numbers. CANARY_ALERT
+**The alarm had the wrong word.** "A release was stopped" never rang. On the screen, Argo Rollouts calls that state `Degraded`. In its numbers for Prometheus, the same program calls it `Abort`. Our test for the alarm had been green all along, because we had put the same wrong word into its made-up numbers. Both are corrected. *Whether it rings for a real stopped release has not been seen yet.*
 
 ## TC 15.4: slow, without a single error
 
-CANARY_LATENCY
+*Not measured yet. The check is built: the release stops when the slowest 1% of the answers take longer than half a second.*
 
 Counting errors only asks "did an answer come?". A page that takes ten seconds is an answer too. So a whole kind of bad release stays invisible: a missing index, a cache that no longer works, a library that got slower.
 
