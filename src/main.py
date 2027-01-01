@@ -111,6 +111,6 @@ def complete_task(task_id: int):
     """Queue the work and answer at once. 202 means accepted, not finished."""
     try:
         queue.rpush("tasks:complete", json.dumps({"id": task_id}))
-    except redis.ConnectionError as exc:
+    except (redis.ConnectionError, redis.TimeoutError) as exc:
         raise HTTPException(status_code=503, detail="queue unavailable") from exc
     return {"status": "queued", "id": task_id}

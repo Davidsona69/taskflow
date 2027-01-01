@@ -23,8 +23,15 @@ QUEUE = "tasks:complete"
 DEAD_LETTERS = "tasks:dead"
 MAX_RETRIES = 3
 OUTAGE_PAUSE_SECONDS = 2
+WAIT_SECONDS = 5
 
-queue = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
+# The client gives up on a silent connection after 5 seconds by default, which is exactly how long an
+# idle worker waits for a message. Its limit has to be longer than the wait, or a quiet queue looks
+# like a failure.
+queue = redis.Redis.from_url(
+    os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
+    socket_timeout=WAIT_SECONDS + 5,
+)
 stopping = False
 
 
@@ -90,10 +97,10 @@ def run() -> None:
     log.info(json.dumps({"event": "worker_started"}))
     while not stopping:
         try:
-            item = queue.blpop(QUEUE, timeout=5)  # a bounded wait, not a busy loop
+            item = queue.blpop(QUEUE, timeout=WAIT_SECONDS)  # bounded, not a busy loop
             if item:
                 handle(item[1])
-        except redis.ConnectionError as exc:
+        except (redis.ConnectionError, redis.TimeoutError) as exc:
             log.warning(
                 json.dumps({"event": "redis_unavailable", "error": str(exc)[:200]})
             )
