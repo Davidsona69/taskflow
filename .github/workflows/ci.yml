@@ -134,18 +134,24 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: sbom, path: sbom.json }
 
+  # The pipeline writes down what dev should run, in another repository. It has no access to any cluster: Argo CD,
+  # inside the cluster, comes to read it. The key works for that one repository and nothing else.
   promote-dev:
     name: promote to dev
     needs: build
+    if: vars.CONFIG_REPO != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - name: Record the digest for promotion
-        env: { DIGEST: "${{ needs.build.outputs.digest }}" }
+        with: { repository: "${{ vars.CONFIG_REPO }}", ssh-key: "${{ secrets.CONFIG_REPO_KEY }}" }
+      - env: { DIGEST: "${{ needs.build.outputs.digest }}" }
         run: |
-          yq -i '.image.digest = strenv(DIGEST)' charts/taskflow/values-dev.yaml
-          { echo "Promoting $DIGEST"; echo '```diff'; git diff; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          message=$(./promote.sh dev "$DIGEST" "$GITHUB_SHA")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "$message"
+          git push || { git pull --rebase && git push; } # someone else was faster
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: release

@@ -1,0 +1,29 @@
+# Runs on every pull request. Nothing here can reach the cluster, and no secret is used.
+name: check
+
+on: { pull_request: }
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: may this go live
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Production gets only what staging runs already
+        run: |
+          version() { yq -o json -I 0 '.spec.sources[0] | [.targetRevision, .helm.valuesObject.image.digest]' "apps/taskflow-$1.yaml"; }
+          git fetch -q --depth 1 origin "$GITHUB_BASE_REF"
+          git diff --quiet FETCH_HEAD -- apps/taskflow-prod.yaml && exit 0
+          [ "$(version prod)" = "$(version staging)" ] || { echo "Production would get $(version prod), but staging runs $(version staging)."; exit 1; }
+      - name: Every image was signed by TaskFlow's own pipeline
+        run: |
+          for file in apps/taskflow-*.yaml; do
+            digest=$(yq .spec.sources[0].helm.valuesObject.image.digest "$file"); [ -n "$digest" ] || continue
+            cosign verify "ghcr.io/davidsona69/taskflow@$digest" --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity https://github.com/Davidsona69/taskflow/.github/workflows/ci.yml@refs/heads/main > /dev/null
+          done

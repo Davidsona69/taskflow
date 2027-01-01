@@ -1,0 +1,51 @@
+{{- if .Values.canary.enabled }}
+{{- if not .Values.ingress.enabled }}
+{{- fail "canary.enabled needs ingress.enabled: the ingress is what sends 10% of the users to the new version" }}
+{{- end }}
+# During a release this leads to the new version only. The Service "{{ .Release.Name }}" then leads to the old one.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-canary
+  labels: {{- include "taskflow.labels" . | nindent 4 }}
+spec:
+  selector: { app: taskflow, release: {{ .Release.Name }} }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+# What decides whether a release goes on. Both questions look at the new version's own pods and nothing else.
+# One bad answer is forgiven, the second one ends the release. No traffic is no answer: then a person decides.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "taskflow.labels" . | nindent 4 }}
+spec:
+  args: [{ name: version }]
+  metrics:
+    {{- $pods := `rollouts_pod_template_hash="{{args.version}}"` }}
+    # Errors, not successes: a version that fails every time has no successes at all, and Prometheus then gives no
+    # answer instead of 0. "or vector(0)" covers the opposite case, a version without any errors.
+    - name: failed-requests
+      initialDelay: {{ .Values.canary.interval }}
+      interval: {{ .Values.canary.interval }}
+      successCondition: len(result) > 0 && result[0] <= {{ .Values.canary.maxFailed }}
+      failureCondition: len(result) > 0 && result[0] > {{ .Values.canary.maxFailed }}
+      failureLimit: 1
+      inconclusiveLimit: 3
+      provider:
+        prometheus:
+          address: {{ .Values.canary.prometheus }}
+          query: (sum(rate(http_requests_total{ {{- $pods }},status=~"5.."}[{{ .Values.canary.window }}])) or vector(0)) / sum(rate(http_requests_total{ {{- $pods }}}[{{ .Values.canary.window }}]))
+    # A release can be far too slow without a single error (TC 15.4).
+    - name: slowest-one-percent
+      initialDelay: {{ .Values.canary.interval }}
+      interval: {{ .Values.canary.interval }}
+      successCondition: len(result) > 0 && result[0] <= {{ .Values.canary.maxSeconds }}
+      failureCondition: len(result) > 0 && result[0] > {{ .Values.canary.maxSeconds }}
+      failureLimit: 1
+      inconclusiveLimit: 3
+      provider:
+        prometheus:
+          address: {{ .Values.canary.prometheus }}
+          query: histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{ {{- $pods }}}[{{ .Values.canary.window }}])))
+{{- end }}
