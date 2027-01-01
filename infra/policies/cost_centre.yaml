@@ -1,0 +1,11 @@
+# TC 8.4, our own rule: someone must be paying for every bucket.
+metadata:
+  id: CKV2_TASKFLOW_1
+  name: Every bucket names the cost centre that pays for it
+  category: CONVENTION
+scope: { provider: aws }
+definition:
+  cond_type: attribute
+  resource_types: [aws_s3_bucket]
+  attribute: tags.CostCentre
+  operator: exists
