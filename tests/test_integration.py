@@ -7,6 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
+import psycopg2
 import pytest
 from fastapi.testclient import TestClient
 from psycopg2.extensions import TRANSACTION_STATUS_IDLE
@@ -109,6 +110,29 @@ def test_a_request_makes_one_trip_to_the_database(client):
         cur.execute("SELECT 1")
         status = cur.connection.info.transaction_status
     assert status == TRANSACTION_STATUS_IDLE  # no BEGIN was sent, so no COMMIT is due
+
+
+def connection_ids(how_many: int) -> set[int]:
+    """Use several connections at the same moment, and return which ones they were."""
+    used = [main.pool.getconn() for _ in range(how_many)]
+    ids = {conn.info.backend_pid for conn in used}
+    for conn in used:
+        main.pool.putconn(conn)
+    return ids
+
+
+def test_connections_stay_open_between_requests(client):
+    assert connection_ids(3) == connection_ids(3)
+
+
+def test_users_do_not_notice_that_the_database_closed_our_connections(client, stack):
+    with psycopg2.connect(stack[0]) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+            " WHERE pid <> pg_backend_pid() AND backend_type = 'client backend'"
+        )
+    time.sleep(0.5)
+    assert client.get("/tasks").status_code == 200
 
 
 def test_a_migration_never_runs_twice(client, stack):
