@@ -88,7 +88,8 @@ config() {
   game "5. A wrong database address" serving
 }
 neighbour() {
-  inject() { quiet kubectl run hog --image=taskflow:1.0.0 --restart=Never --command -- python -c 'import multiprocessing as m; [m.Process(target=lambda: [None for _ in iter(int, 1)]).start() for _ in range(24)]'; }
+  # Twelve loops for each of the machine's 4 cores. Without a limit, nothing stops it from taking all it can get.
+  inject() { quiet kubectl run hog --image=taskflow:1.0.0 --restart=Never --command -- sh -c 'for i in $(seq 48); do while :; do :; done & done; wait'; }
   clue() { echo "work that waited for the CPU: $(number '100 * max(rate(node_pressure_cpu_waiting_seconds_total[2m]))')% of the time"; ask 'topk(3, sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="default"}[2m])))'; kubectl get pod hog -o jsonpath='limits of hog: {.spec.containers[0].resources}'; }
   mitigate() { quiet kubectl delete pod hog --now; }
   game "6. A greedy neighbour" serving
