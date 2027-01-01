@@ -5,7 +5,6 @@ locals {
     Project     = "taskflow"
     Environment = var.environment
     ManagedBy   = "terraform"
-    CostCentre  = "platform" # used for the cost work in Session 16
   }
 }
 
