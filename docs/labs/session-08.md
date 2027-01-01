@@ -30,3 +30,5 @@ We changed the module's default from 30 days to 1.
 
 Every resource needs the tag `CostCentre`, or nobody can say later who pays for it. The rule is in `infra/policies/`, and a pull request without the
 tag is refused.
+
+Tried in [pull request 29](https://github.com/Davidsona69/taskflow/pull/29), which removed the tag: 16 checks passed, and one failed, ours.
