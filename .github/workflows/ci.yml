@@ -1,0 +1,130 @@
+# Cheapest checks first: a trivial mistake fails in seconds and nothing slower ever starts.
+# Every action is pinned to a commit ID, because a tag can be moved to different code (TC 2.4).
+name: ci
+
+on:
+  push: { branches: [main] }
+  pull_request:
+
+# A newer push to the same pull request cancels the older run. Runs on main always finish,
+# because each one publishes an image.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+
+  commits:
+    name: commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}" }
+      # The title becomes the commit on main when the pull request is squashed, so it is checked too.
+      # It arrives through the environment: pasted into the script, a crafted title could run as code.
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          printf '%s' "$TITLE" | python3 scripts/commit_rules.py check-stdin
+          git log -z --format=%B "$BASE..HEAD" | python3 scripts/commit_rules.py check-stdin
+
+  test:
+    name: test (shard ${{ matrix.shard }})
+    needs: static
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2] }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: taskflow
+          POSTGRES_PASSWORD: taskflow
+          POSTGRES_DB: taskflow
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: pytest -q --cov=src --cov-report=xml --cov-fail-under=70
+        env:
+          DATABASE_URL: postgresql://taskflow:taskflow@localhost:5432/taskflow
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "coverage-${{ matrix.shard }}", path: coverage.xml }
+
+  build:
+    name: build and publish
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write, id-token: write }
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Registry names must be lower case, and the account name is not.
+      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+      - env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "Published \`$IMAGE@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: release
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      # feat gives a minor version, fix a patch, a breaking change a major; docs and chores give none.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 scripts/commit_rules.py next-version)
+          if [ -z "$version" ]; then
+            echo "No release due: nothing here changes what users get." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release create "v$version" --target "$GITHUB_SHA" --generate-notes
+          echo "Released v$version" >> "$GITHUB_STEP_SUMMARY"
