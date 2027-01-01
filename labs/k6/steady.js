@@ -1,5 +1,6 @@
 // A steady stream of requests. It prints one line of JSON at the end.
-// Settings: URL, RATE (requests a second), DURATION (such as 60s), REUSE=no for a new connection each time.
+// Settings: URL, RATE (requests a second), DURATION (such as 60s), REUSE=no for a new connection each time,
+// HOST to ask for another hostname than the one in the URL.
 import http from "k6/http";
 import { Counter } from "k6/metrics";
 
@@ -8,6 +9,7 @@ for (const code of [0, 200, 429, 500, 502, 503, 504]) codes[code] = new Counter(
 
 export const options = {
   noConnectionReuse: __ENV.REUSE === "no",
+  insecureSkipTLSVerify: true, // the labs sign their own certificates
   scenarios: {
     steady: {
       executor: "constant-arrival-rate",
@@ -20,7 +22,8 @@ export const options = {
 };
 
 export default function () {
-  const response = http.get(__ENV.URL, { timeout: "10s" });
+  const headers = __ENV.HOST ? { Host: __ENV.HOST } : {};
+  const response = http.get(__ENV.URL, { timeout: "10s", headers });
   if (codes[response.status]) codes[response.status].add(1);
 }
 
