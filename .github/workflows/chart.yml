@@ -32,10 +32,12 @@ jobs:
             helm template "taskflow-$env" charts/taskflow -n "$env" -f "charts/taskflow/values-$env.yaml" > "../$env.yaml"
             kubectl kustomize "deploy/overlays/$env" > "../kustomize-$env.yaml"
           done
+          helm template taskflow-canary charts/taskflow -f charts/taskflow/values-prod.yaml --set canary.enabled=true --set monitoring.enabled=true > ../canary.yaml
+          helm template taskflow-vault charts/taskflow -f charts/taskflow/values-prod.yaml --set vault.enabled=true > ../vault.yaml
       - name: Check the result against the Kubernetes schemas
         env: # types that other projects add to Kubernetes, such as cert-manager's ClusterIssuer
           EXTRA_TYPES: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/30883252474b5f2f5eba6a187d7bdc40da0678da/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
-        run: kubeconform -strict -summary -schema-location default -schema-location "$EXTRA_TYPES" -kubernetes-version 1.37.0 ../dev.yaml ../staging.yaml ../prod.yaml ../kustomize-*.yaml deploy/base/[!k]*.yaml deploy/monitoring/{alerts,certificates,logs-and-traces,probe}.yaml
+        run: kubeconform -strict -summary -schema-location default -schema-location "$EXTRA_TYPES" -kubernetes-version 1.37.0 ../{dev,staging,prod,canary,vault}.yaml ../kustomize-*.yaml deploy/base/[!k]*.yaml deploy/monitoring/{alerts,certificates,logs-and-traces,probe,rollouts}.yaml deploy/config-repo/{bootstrap,apps/*,datastores/*}.yaml
       - name: Test the alerts with made-up numbers
         run: |
           for name in alerts certificates; do

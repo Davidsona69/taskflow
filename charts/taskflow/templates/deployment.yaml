@@ -1,5 +1,6 @@
-apiVersion: apps/v1
-kind: Deployment
+# With a canary, Argo Rollouts looks after the copies. A Rollout is a Deployment with a better plan for releases.
+apiVersion: {{ .Values.canary.enabled | ternary "argoproj.io/v1alpha1" "apps/v1" }}
+kind: {{ .Values.canary.enabled | ternary "Rollout" "Deployment" }}
 metadata:
   name: {{ .Release.Name }}
   labels: {{- include "taskflow.labels" . | nindent 4 }}
@@ -10,9 +11,27 @@ spec:
   revisionHistoryLimit: 5
   selector:
     matchLabels: { app: taskflow, release: {{ .Release.Name }} }
+  {{- if .Values.canary.enabled }}
+  progressDeadlineAbort: true # copies that never become ready also end the release
+  strategy:
+    canary:
+      stableService: {{ .Release.Name }}
+      canaryService: {{ .Release.Name }}-canary
+      trafficRouting: { nginx: { stableIngress: {{ .Release.Name }} } }
+      steps:
+        {{- range .Values.canary.weights }}
+        - setWeight: {{ . }}
+        - pause: { duration: {{ $.Values.canary.pause }} }
+        {{- end }}
+      analysis: # starts with the first users and goes on until the release is complete
+        startingStep: 1
+        templates: [{ templateName: {{ .Release.Name }} }]
+        args: [{ name: version, valueFrom: { podTemplateHashValue: Latest } }]
+  {{- else }}
   strategy:
     type: RollingUpdate
     rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  {{- end }}
   template:
     metadata:
       labels:

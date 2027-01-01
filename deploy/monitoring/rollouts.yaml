@@ -1,0 +1,10 @@
+# Who tells us that a canary was stopped at night? Argo Rollouts reports the state of every release as a number.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: argo-rollouts
+  namespace: argo-rollouts
+  labels: { release: monitoring }
+spec:
+  selector: { matchLabels: { app.kubernetes.io/name: argo-rollouts-metrics } }
+  endpoints: [{ port: metrics, interval: 15s, honorLabels: true }] # keep "namespace" as the release's own
