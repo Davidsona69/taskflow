@@ -11,10 +11,10 @@ INGRESS=ingress-nginx-controller.ingress-nginx.svc
 
 variant() { # tag, line to put at the start of list_tasks: builds an image with a fault in it
   cp src/main.py "$OUT/main.py"; sed -i "/^def list_tasks/a\\    $2" src/main.py
-  quiet docker build -t "taskflow:$1" .; quiet kind load docker-image "taskflow:$1" --name taskflow; cp "$OUT/main.py" src/main.py
+  quiet docker build -t "taskflow:$1" .; cp "$OUT/main.py" src/main.py; FAULTY=taskflow:$1
 }
 arena() { # everything: cluster, ingress with HTTPS, monitoring, TaskFlow, load, and one user who never stops asking
-  cluster_up
+  cluster_up; [ -z "${FAULTY:-}" ] || quiet kind load docker-image "$FAULTY" --name taskflow
   quiet kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
   quiet pip install -q cryptography; python labs/session-12/certificate.py "$OUT/good" -1 90
   quiet kubectl create secret tls taskflow-tls --cert="$OUT/good/tls.crt" --key="$OUT/good/tls.key"
