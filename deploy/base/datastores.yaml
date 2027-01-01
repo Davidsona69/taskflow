@@ -23,8 +23,9 @@ spec:
           envFrom: [{ secretRef: { name: db-credentials } }]
           args: ["-c", "max_connections=100"]
           ports: [{ containerPort: 5432, name: pg }]
+          # "-h": ask over the network. During its first setup PostgreSQL already answers inside its own container.
           readinessProbe:
-            exec: { command: ["pg_isready", "-U", "taskflow"] }
+            exec: { command: ["pg_isready", "-U", "taskflow", "-h", "127.0.0.1"] }
             periodSeconds: 5
           resources:
             requests: { cpu: 100m, memory: 256Mi }
