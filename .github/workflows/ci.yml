@@ -123,6 +123,19 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: echo "Published \`$IMAGE@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
 
+  promote-dev:
+    name: promote to dev
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Record the digest for promotion
+        env: { DIGEST: "${{ needs.build.outputs.digest }}" }
+        run: |
+          yq -i '.image.digest = strenv(DIGEST)' charts/taskflow/values-dev.yaml
+          { echo "Promoting $DIGEST"; echo '```diff'; git diff; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   release:
     name: release
     needs: build
