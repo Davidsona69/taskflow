@@ -33,7 +33,9 @@ jobs:
             kubectl kustomize "deploy/overlays/$env" > "../kustomize-$env.yaml"
           done
       - name: Check the result against the Kubernetes schemas
-        run: kubeconform -strict -summary -kubernetes-version 1.37.0 ../dev.yaml ../staging.yaml ../prod.yaml ../kustomize-*.yaml deploy/base/[!k]*.yaml
+        env: # types that other projects add to Kubernetes, such as cert-manager's ClusterIssuer
+          EXTRA_TYPES: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/30883252474b5f2f5eba6a187d7bdc40da0678da/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+        run: kubeconform -strict -summary -schema-location default -schema-location "$EXTRA_TYPES" -kubernetes-version 1.37.0 ../dev.yaml ../staging.yaml ../prod.yaml ../kustomize-*.yaml deploy/base/[!k]*.yaml
       # Findings we accept, and why:
       # - no CPU limit: a limit slows the app down even when the machine is idle. Memory does have a limit.
       # - pull policy "Always": we deploy by digest, and what is behind a digest can never change.
