@@ -101,7 +101,6 @@ def test_the_api_follows_a_change_of_user_without_a_restart(
             cur.execute("SELECT session_user")
             return cur.fetchone()[0]
 
-    who()  # the last use of a connection that still belongs to the old user
     assert who() == "next_user"
 
 
