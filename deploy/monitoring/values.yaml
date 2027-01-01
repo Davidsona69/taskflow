@@ -1,0 +1,26 @@
+# Settings for the kube-prometheus-stack chart: Prometheus, Alertmanager and Grafana.
+# The Grafana password is not here. Without one, the chart makes a random one and keeps it in a Secret.
+prometheus:
+  prometheusSpec:
+    retention: 6h # enough for a lab. Production keeps weeks here and older data in cheap storage
+    resources: { requests: { memory: 512Mi } }
+grafana:
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      url: http://loki:3100
+      jsonData:
+        derivedFields: # makes the trace_id in a log line a link to its trace
+          - { name: trace, matcherRegex: '"trace_id": "(\w+)"', url: "$${__value.raw}", datasourceUid: tempo }
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      url: http://tempo:3200
+      jsonData:
+        tracesToLogsV2: # and the way back: from a trace to the log lines of the same request
+          datasourceUid: loki
+          spanStartTimeShift: "-1m"
+          spanEndTimeShift: "1m"
+          customQuery: true
+          query: '{namespace="default"} | json | trace_id="$${__trace.traceId}"'
