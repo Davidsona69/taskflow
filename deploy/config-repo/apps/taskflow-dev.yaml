@@ -23,9 +23,11 @@ spec:
   syncPolicy:
     automated: { prune: true, selfHeal: true }
     syncOptions: [CreateNamespace=true, PruneLast=true]
-    retry: # the first time, the database may take a few minutes to appear
-      limit: 10
-      refresh: true # try the newest commit. Without it, a bad release is tried again and again, and its repair has to wait
+    # A few retries only. The first time, the database may take a minute to appear. But a repair has to wait until the
+    # last retry of a bad release has failed. `refresh: true` can't help: the version is written in this file, and a
+    # running sync keeps its own copy of it.
+    retry:
+      limit: 3
       backoff: { duration: 10s, factor: 2, maxDuration: 1m }
   # The manual adds ignoreDifferences for the number of copies. Our chart leaves that number out when the autoscaler
   # decides it, so there is nothing to disagree about.
