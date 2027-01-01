@@ -1,0 +1,10 @@
+# Development: one copy, more logging, less memory.
+replicaCount: 1
+autoscaling: { enabled: false }
+podDisruptionBudget: { enabled: false }
+worker: { replicaCount: 1 }
+env: { logLevel: debug }
+resources:
+  requests: { cpu: 50m, memory: 96Mi }
+  limits: { memory: 192Mi }
+ingress: { host: taskflow.dev.localtest.me }

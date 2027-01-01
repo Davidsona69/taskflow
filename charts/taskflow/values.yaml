@@ -1,0 +1,33 @@
+# Everything an environment may change. The values-<environment>.yaml files hold only the differences.
+image:
+  repository: ghcr.io/davidsona69/taskflow
+  digest: "" # set by CI; wins over the tag, because a tag can move and a digest cannot
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+replicaCount: 3 # used only when autoscaling is off
+autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 12, targetCPU: 70 }
+podDisruptionBudget: { enabled: true, minAvailable: 2 }
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi, ephemeral-storage: 32Mi }
+  limits: { memory: 256Mi, ephemeral-storage: 128Mi }
+
+worker:
+  replicaCount: 2
+  resources:
+    requests: { cpu: 50m, memory: 96Mi, ephemeral-storage: 32Mi }
+    limits: { memory: 192Mi, ephemeral-storage: 128Mi }
+
+env:
+  logLevel: info
+
+ingress:
+  enabled: true
+  className: nginx
+  host: taskflow.localtest.me
+  tls: { enabled: false, secretName: taskflow-tls }
+
+# The Secret must already exist in the namespace. The chart only knows its name, never its contents.
+database: { secretName: db-credentials, host: postgres, poolSize: 5 }
+redis: { url: "redis://redis:6379/0" }

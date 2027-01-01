@@ -1,0 +1,30 @@
+# Run by `helm test`: is the version we just released the one that answers, and can it serve?
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-health
+  labels: {{- include "taskflow.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext: {{- include "taskflow.podSecurity" . | nindent 4 }}
+  containers:
+    - name: health
+      image: {{ include "taskflow.image" . }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command:
+        - python
+        - -c
+        - |
+          import json, urllib.request
+          def get(path):
+              with urllib.request.urlopen("http://{{ .Release.Name }}" + path, timeout=5) as answer:
+                  return json.load(answer)
+          health, ready = get("/healthz"), get("/readyz")
+          print(health, ready)
+          assert health["version"] == {{ .Values.image.tag | quote }}, "an old version is still answering"
+      securityContext: {{- include "taskflow.containerSecurity" . | nindent 8 }}
+      resources: {{- toYaml .Values.worker.resources | nindent 8 }}

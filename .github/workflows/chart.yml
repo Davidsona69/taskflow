@@ -1,0 +1,65 @@
+# Checks the chart on every pull request that touches it, and shows reviewers what it would change.
+name: chart
+
+on:
+  pull_request: { paths: ["charts/**", "deploy/**", ".github/workflows/chart.yml"] }
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: chart quality
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with: { version: v3.22.2 }
+      - name: Install kubeconform and kube-score
+        run: |
+          mkdir ../tools && cd ../tools
+          gh release download v0.8.0 -R yannh/kubeconform -p kubeconform-linux-amd64.tar.gz -p CHECKSUMS
+          gh release download v1.20.0 -R zegl/kube-score -p kube-score_1.20.0_linux_amd64.tar.gz -p checksums.txt
+          sha256sum --check --ignore-missing CHECKSUMS checksums.txt
+          for archive in *.tar.gz; do tar -xzf "$archive"; done
+          pwd >> "$GITHUB_PATH"
+      - name: Render every environment
+        run: |
+          for env in dev staging prod; do
+            helm lint --strict charts/taskflow -f "charts/taskflow/values-$env.yaml"
+            helm template "taskflow-$env" charts/taskflow -n "$env" -f "charts/taskflow/values-$env.yaml" > "../$env.yaml"
+            kubectl kustomize "deploy/overlays/$env" > "../kustomize-$env.yaml"
+          done
+      - name: Check the result against the Kubernetes schemas
+        run: kubeconform -strict -summary -kubernetes-version 1.37.0 ../dev.yaml ../staging.yaml ../prod.yaml ../kustomize-*.yaml deploy/base/[!k]*.yaml
+      - name: Check the result against good practice
+        run: for env in dev staging prod; do echo "== $env"; kube-score score --output-format ci "../$env.yaml" | grep -vE "^\[(OK|SKIPPED)\]" || true; kube-score score "../$env.yaml" > /dev/null || failed=1; done; exit "${failed:-0}"
+
+  diff:
+    name: what would change
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: after, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: before, ref: "${{ github.base_ref }}", persist-credentials: false }
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with: { version: v3.22.2 }
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with: { version: v0.33.0 }
+      - name: Compare production before and after, in a real cluster
+        run: |
+          helm plugin install https://github.com/databus23/helm-diff --version v3.15.16
+          release() { echo "taskflow-prod $1/charts/taskflow -n prod -f $1/charts/taskflow/values-prod.yaml"; }
+          kubectl create namespace prod
+          [ -d before/charts/taskflow ] && helm install $(release before)
+          helm diff upgrade --allow-unreleased $(release after) --no-color -C 3 > diff.txt
+          { echo "### What this pull request changes in production"
+            [ -s diff.txt ] && { echo '```diff'; head -c 60000 diff.txt; echo '```'; } || echo "Nothing."; } | tee comment.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Show it on the pull request
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh pr comment "${{ github.event.number }}" -R "$GITHUB_REPOSITORY" --body-file comment.md --edit-last --create-if-none

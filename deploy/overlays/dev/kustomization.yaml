@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dev
+resources: [../../base]
+images: [{ name: taskflow, newName: ghcr.io/davidsona69/taskflow, newTag: "1.0.0" }]
+replicas: [{ name: taskflow, count: 1 }, { name: taskflow-worker, count: 1 }]
+patches:
+  # Kustomize has no "if": what development doesn't want has to be deleted again.
+  - patch: |
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata: { name: taskflow }
+      $patch: delete
+  - patch: |
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata: { name: taskflow }
+      $patch: delete
+  - target: { kind: Deployment, name: taskflow }
+    patch: |
+      - { op: add, path: /spec/template/spec/containers/0/env/-, value: { name: LOG_LEVEL, value: debug } }
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 50m }
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/memory, value: 96Mi }
+      - { op: replace, path: /spec/template/spec/containers/0/resources/limits/memory, value: 192Mi }
