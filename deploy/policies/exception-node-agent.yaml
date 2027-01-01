@@ -5,6 +5,9 @@ kind: PolicyException
 metadata:
   name: node-agent
   namespace: policy-exceptions # Kyverno ignores exceptions anywhere else, and only admins may write here
+  # Kyverno 1.20.0 looks at expiresAt only when it loads an exception, so an old one would keep working. This label
+  # makes Kyverno delete it on the same date. If Argo CD then brings it back from Git, it is loaded again and ignored.
+  labels: { cleanup.kyverno.io/ttl: "2027-02-01T000000Z" }
   annotations:
     requested-by: platform team
     reason: the disk health agent reads the machine's devices, which needs a privileged container
@@ -14,8 +17,14 @@ spec:
   matchConditions: # every one of these must be true, so the exception fits this program and nothing else
     - { name: one-namespace, expression: "object.metadata.namespace == 'node-agents'" }
     - { name: one-program, expression: "object.metadata.?labels.?app.orValue('') == 'disk-agent'" }
-    - { name: one-exact-image, expression: "object.spec.containers.all(c, c.image.startsWith('busybox@sha256:'))" }
-    # Kyverno 1.20.0 reads expiresAt only when it loads the exception, so an old one keeps working (repaired after
-    # that version). The conditions are checked for every pod, so the date is here as well.
-    - { name: until-this-date, expression: "time.now() < timestamp('2027-02-01T00:00:00Z')" }
+    - { name: one-exact-image, expression: "object.spec.containers.all(c, c.image == 'busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028')" }
   expiresAt: "2027-02-01T00:00:00Z"
+---
+# Kyverno may delete exceptions, which it needs for the label above, and nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: delete-expired-exceptions
+  labels: { rbac.kyverno.io/aggregate-to-cleanup-controller: "true" }
+rules:
+  - { apiGroups: [policies.kyverno.io], resources: [policyexceptions], verbs: [get, list, watch, delete] }
