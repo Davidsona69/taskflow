@@ -34,8 +34,21 @@ jobs:
           done
       - name: Check the result against the Kubernetes schemas
         run: kubeconform -strict -summary -kubernetes-version 1.37.0 ../dev.yaml ../staging.yaml ../prod.yaml ../kustomize-*.yaml deploy/base/[!k]*.yaml
+      # Findings we accept, and why:
+      # - no CPU limit: a limit slows the app down even when the machine is idle. Memory does have a limit.
+      # - pull policy "Always": we deploy by digest, and what is behind a digest can never change.
+      # - no pod anti-affinity: topologySpreadConstraints already spreads the copies, and it can still place
+      #   them when there are more copies than machines.
       - name: Check the result against good practice
-        run: for env in dev staging prod; do echo "== $env"; kube-score score --output-format ci "../$env.yaml" | grep -vE "^\[(OK|SKIPPED)\]" || true; kube-score score "../$env.yaml" > /dev/null || failed=1; done; exit "${failed:-0}"
+        run: |
+          for env in dev staging prod; do
+            echo "== $env"
+            kube-score score --output-format ci --ignore-container-cpu-limit \
+              --ignore-test container-image-pull-policy --ignore-test deployment-has-host-podantiaffinity \
+              "../$env.yaml" deploy/base/networkpolicy.yaml > ../score.txt || failed=1
+            grep -vE '^\[(OK|SKIPPED)\]' ../score.txt || true
+          done
+          exit "${failed:-0}"
 
   diff:
     name: what would change

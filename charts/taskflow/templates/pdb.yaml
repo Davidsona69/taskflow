@@ -8,4 +8,15 @@ spec:
   minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
   selector:
     matchLabels: { app: taskflow, release: {{ .Release.Name }} }
+---
+# Work waits safely in the queue, so the workers only need to go one at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}-worker
+  labels: {{- include "taskflow.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: taskflow-worker, release: {{ .Release.Name }} }
 {{- end }}
