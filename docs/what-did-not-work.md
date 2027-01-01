@@ -48,7 +48,6 @@ ingress-nginx, which the manual uses, was archived in March 2026. It still works
 | A week of measurements for the right sizes | The cluster lives for an hour | A day of work, squeezed into 16 minutes. It can't show what happens at a weekend, or slow growth |
 | The rollback drill on three days | One day so far | 11, 11 and 11 seconds on the first |
 | Somebody else using our template | Nobody has yet | A machine followed the instructions from a clean copy |
-| Argo Rollouts with exact shares | Needs another ingress or a service mesh | The share is the number of copies, so 20% is one of five |
 
 ## With two more weeks
 

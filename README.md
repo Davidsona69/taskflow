@@ -32,7 +32,7 @@ flowchart LR
   main --> image[One image,<br/>scanned, listed, signed]
   image --> config[taskflow-config:<br/>which version runs where]
   config --> argo[Argo CD,<br/>inside the cluster]
-  argo --> dev --> staging -->|pull request| prod[Production:<br/>20%, 50%, then everybody]
+  argo --> dev --> staging -->|pull request| prod[Production:<br/>10%, 30%, 60% of the users,<br/>then everybody]
   prod -.->|too many errors or too slow| back[back to the old version,<br/>by itself]
 ```
 

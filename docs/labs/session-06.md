@@ -26,7 +26,7 @@ Our settings for the API were right from the start:
 
 | Setting | Why |
 |---|---|
-| `PodDisruptionBudget`, `maxUnavailable: 1` | Only one copy at a time may be taken away for maintenance |
+| `PodDisruptionBudget`, `minAvailable: 2` | Maintenance must always leave two copies running |
 | `maxSurge: 1`, `maxUnavailable: 0` | A new copy starts before an old one stops |
 | `topologySpreadConstraints` | Never all copies on the machine that is being emptied |
 | a pause before stopping | See Session 5 |
