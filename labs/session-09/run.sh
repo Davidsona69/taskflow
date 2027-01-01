@@ -10,7 +10,10 @@ ingress_cluster() { # a cluster whose doors are 8080 and 8443, because 80 and 44
   sed 's/hostPort: 80,/hostPort: 8080,/; s/hostPort: 443,/hostPort: 8443,/' kind-config.yaml >"$OUT/kind-ingress.yaml"
   cluster_up "$OUT/kind-ingress.yaml" keep-ports
   quiet kubectl apply -f "$CONTROLLER"
+  # Only the control-plane node has the open doors, and the current manifest no longer asks to run there.
+  quiet kubectl patch deployment -n ingress-nginx ingress-nginx-controller -p '{"spec":{"template":{"spec":{"nodeSelector":{"ingress-ready":"true"},"tolerations":[{"operator":"Exists"}]}}}}'
   quiet kubectl rollout status -n ingress-nginx deployment/ingress-nginx-controller --timeout=180s
+  until curl -s -o /dev/null http://127.0.0.1:8080/; do sleep 1; done
 }
 ask() { curl -s -m 30 --resolve "$HOST:8080:127.0.0.1" --resolve "$HOST:8443:127.0.0.1" "$@"; }
 backend() { # name, delay in seconds, copies, label
