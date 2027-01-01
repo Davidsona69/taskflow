@@ -64,8 +64,9 @@ spec:
           for: 3m
           labels: { severity: ticket, team: taskflow }
           annotations: { summary: "{{ $value }} copies of {{ $labels.deployment }} have not become ready. Users are still served by the old ones" }
+        # On the screen, a stopped release is "Degraded". In the numbers, the same program calls it "Abort".
         - alert: ReleaseStopped
-          expr: 'max by (namespace, name) (rollout_info{phase="Degraded"}) == 1'
+          expr: 'max by (namespace, name) (rollout_info{phase=~"Abort|Timeout|Error|InvalidSpec"}) == 1'
           for: 1m
           labels: { severity: ticket, team: taskflow }
           annotations: { summary: "The new version of {{ $labels.name }} in {{ $labels.namespace }} was bad and has been stopped. Users are on the old one. Undo the change in taskflow-config" }

@@ -38,7 +38,7 @@ tests:
             exp_annotations: { summary: "No copy of the API can serve. Every user gets an error", runbook_url: "https://github.com/Davidsona69/taskflow/blob/main/docs/runbooks/slo-burn.md" }
   - name: a canary was stopped
     interval: 30s
-    input_series: [{ series: 'rollout_info{name="taskflow",namespace="prod",phase="Degraded"}', values: "0x4 1x10" }]
+    input_series: [{ series: 'rollout_info{name="taskflow",namespace="prod",phase="Abort"}', values: "0x4 1x10" }]
     alert_rule_test:
       - { eval_time: 2m, alertname: ReleaseStopped }
       - eval_time: 5m

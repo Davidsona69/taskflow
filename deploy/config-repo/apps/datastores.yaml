@@ -26,4 +26,4 @@ spec:
       syncPolicy:
         automated: { prune: false, selfHeal: true } # never delete a database because a line disappeared from Git
         syncOptions: [CreateNamespace=true]
-        retry: { limit: 10, backoff: { duration: 10s, factor: 2, maxDuration: 3m } }
+        retry: { limit: 10, refresh: true, backoff: { duration: 10s, factor: 2, maxDuration: 1m } }
