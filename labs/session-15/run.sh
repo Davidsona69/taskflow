@@ -26,7 +26,11 @@ release() { # environment, version: writes that version down for the environment
 }
 state() { kubectl get application "$1" -n argocd -o jsonpath='{.status.sync.status} {.status.health.status} {.status.operationState.phase}' 2>/dev/null || true; }
 settled() { for app in "$@"; do until [ "$(state "$app")" = "Synced Healthy Succeeded" ]; do sleep 1; limit "$app is $(state "$app")"; done; done; }
-limit() { [ $(($(date +%s) - ${since:-$(date +%s)})) -lt 900 ] || { say "Gave up after 15 minutes: $1"; quiet kubectl get applications -n argocd -o yaml; quiet kubectl get pods -A; exit 1; }; }
+limit() { # stops after 15 minutes, or at once when Argo CD says that something is not allowed
+  local wrong; wrong=$(kubectl get applications -n argocd -o json 2>/dev/null | jq -r '[.items[].status.conditions[]? | select(.message | test("not permitted")) | .message][0] // empty')
+  [ -z "$wrong" ] || { say "Argo CD refuses it: $wrong"; exit 1; }
+  [ $(($(date +%s) - ${since:-$(date +%s)})) -lt 900 ] || { say "Gave up after 15 minutes: $1"; quiet kubectl get applications -n argocd -o yaml; quiet kubectl get pods -A; exit 1; }
+}
 runs() { # environment, version: every API pod is that version and ready, and no other one is left
   kubectl get pods -n "$1" -l app=taskflow -o json | jq -e --arg d "$(v=digest_$2; echo "${!v}")" '(.items | length > 0) and all(.items[]; (.spec.containers[0].image | endswith($d)) and (.status.containerStatuses[0].ready // false) and (.metadata.deletionTimestamp | not))' >/dev/null
 }
@@ -53,7 +57,7 @@ argocd_up() { # Argo CD, a Git server with both repositories, and the one comman
   git config --global user.name lab; git config --global user.email lab@example.com
   # The same files as in the real repositories. Only the addresses are different.
   git worktree add -q --detach "$OUT/app" HEAD; cp -r deploy/config-repo "$CONFIG"; git -C "$CONFIG" init -q -b main
-  sed -i "s#https://github.com/Davidsona69#$GIT#" "$CONFIG"/bootstrap.yaml "$CONFIG"/apps/*.yaml
+  sed -i "s#https://github.com/Davidsona69#$GIT#g" "$CONFIG"/bootstrap.yaml "$CONFIG"/apps/*.yaml
   for env in dev staging prod; do yq -i ".image.repository = \"$REGISTRY/taskflow\" | .ingress.enabled = ${INGRESS:-false} | .canary.enabled = ${CANARY:-false} | .monitoring.enabled = ${CANARY:-false}" "$CONFIG/environments/$env/values.yaml"; done
   version one "${ONE:-}"; for env in ${ENVS:-dev staging prod}; do release "$env" one; done
   for env in dev staging prod; do [[ " ${ENVS:-dev staging prod} " = *" $env "* ]] || { rm "$CONFIG/apps/taskflow-$env.yaml"; sed -i "s/, *{ env: $env }//; s/{ env: $env }, *//" "$CONFIG/apps/datastores.yaml"; }; done; deliver "chore: only the environments this lab needs"
