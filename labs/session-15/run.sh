@@ -37,8 +37,12 @@ runs() { # environment, version: every API pod is that version and ready, and no
 again() { local since; since=$(date +%s); until "$@"; do sleep 0.5; limit "$*"; done; } # keeps asking until it is true
 wait_runs() { local since; since=$(date +%s); until runs "$1" "$2"; do sleep 1; limit "$1 does not run $2"; done; }
 took() { since=$(date +%s); "$@"; echo $(($(date +%s) - since)); }
-webhook() { # Git tells Argo CD about every commit, instead of waiting until it looks
-  quiet curl -sf -u "ci:$PASSWORD" -H 'Content-Type: application/json' "$LOCAL_API/repos/ci/taskflow-config/hooks" -d '{"type":"gogs","active":true,"events":["push"],"config":{"url":"https://argocd-server.argocd/api/webhook","content_type":"json"}}'
+heard() { kubectl logs -n argocd deployment/argocd-server --tail=-1 | grep -c "Received push event" || true; }
+webhook() { # Git tells Argo CD about every commit, instead of waiting until it looks. Creating the hook proves nothing: once, none of its messages arrived
+  local id since before; before=$(heard)
+  id=$(curl -sf -u "ci:$PASSWORD" -H 'Content-Type: application/json' "$LOCAL_API/repos/ci/taskflow-config/hooks" -d '{"type":"gogs","active":true,"events":["push"],"config":{"url":"https://argocd-server.argocd/api/webhook","content_type":"json"}}' | jq .id)
+  quiet curl -sf -u "ci:$PASSWORD" -X POST "$LOCAL_API/repos/ci/taskflow-config/hooks/$id/tests"
+  since=$(date +%s); until [ "$(heard)" -gt "$before" ]; do sleep 1; [ $(($(date +%s) - since)) -lt 60 ] || { say "Argo CD never heard from the Git server"; quiet kubectl logs -n git deployment/gitea --tail=40; exit 1; }; done
 }
 
 argocd_up() { # Argo CD, a Git server with both repositories, and the one command a person runs
@@ -49,7 +53,7 @@ argocd_up() { # Argo CD, a Git server with both repositories, and the one comman
   quiet kubectl apply -n argocd --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
   quiet kubectl scale -n argocd deployment/argocd-dex-server deployment/argocd-notifications-controller --replicas=0
   quiet helm install external-secrets external-secrets --repo https://charts.external-secrets.io --version 3.0.0 -n external-secrets --create-namespace --wait --timeout 4m
-  quiet kubectl apply -f labs/session-15/gitea.yaml; quiet kubectl rollout status -n git deployment/gitea --timeout=180s
+  sed "s/ARGOCD_ADDRESS/$(kubectl get service argocd-server -n argocd -o jsonpath='{.spec.clusterIP}')/" labs/session-15/gitea.yaml >"$OUT/gitea.yaml"; quiet kubectl apply -f "$OUT/gitea.yaml"; quiet kubectl rollout status -n git deployment/gitea --timeout=180s
   PASSWORD=$(openssl rand -hex 16); kubectl exec -n git deployment/gitea -- gitea admin user create --admin --username ci --email ci@example.com --password "$PASSWORD" --must-change-password=false >/dev/null
   kubectl port-forward -n git service/gitea 3000:3000 >/dev/null 2>&1 & trap 'kill %1 2>/dev/null' EXIT
   LOCAL=http://ci:$PASSWORD@127.0.0.1:3000/ci LOCAL_API=http://127.0.0.1:3000/api/v1

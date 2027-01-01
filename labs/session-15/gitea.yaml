@@ -28,7 +28,8 @@ spec:
             - { name: GITEA__server__ROOT_URL, value: "http://gitea.git:3000/" }
             - { name: GITEA__repository__ENABLE_PUSH_CREATE_USER, value: "true" }
             - { name: GITEA__repository__DEFAULT_PUSH_CREATE_PRIVATE, value: "false" }
-            - { name: GITEA__webhook__ALLOWED_HOST_LIST, value: "*" }
+            # This server refuses to call addresses inside the network, and ignores "*". It may call Argo CD and nothing else.
+            - { name: GITEA__security__ALLOWED_HOST_LIST, value: "ARGOCD_ADDRESS/32" }
             - { name: GITEA__webhook__SKIP_TLS_VERIFY, value: "true" }
           volumeMounts: [{ name: data, mountPath: /var/lib/gitea }, { name: config, mountPath: /etc/gitea }]
       volumes: [{ name: data, emptyDir: {} }, { name: config, emptyDir: {} }]
