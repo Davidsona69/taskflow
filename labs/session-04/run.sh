@@ -10,7 +10,10 @@ export COMPOSE_PROJECT_NAME=taskflow-lab
 API=http://localhost:8000
 say() { echo "$*" | tee -a "$OUT/$PART.md"; }
 up() { docker compose "$@" up -d --wait --wait-timeout 120 >>"$OUT/compose.log" 2>&1; }
-down() { docker compose down -v --remove-orphans >>"$OUT/compose.log" 2>&1 || true; }
+down() {
+  docker compose logs --no-color >>"$OUT/containers-$PART.log" 2>&1 || true
+  docker compose down -v --remove-orphans >>"$OUT/compose.log" 2>&1 || true
+}
 rcli() { docker compose exec -T redis redis-cli "$@"; }
 sql() { docker compose exec -T db psql -qtA -U taskflow -c "$1"; }
 add() { curl -fsS -X POST "$API/tasks" -H 'content-type: application/json' -d "{\"title\":\"$1\"}"; }
