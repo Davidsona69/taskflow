@@ -1,0 +1,24 @@
+{{- if .Values.monitoring.enabled }}
+# Tells Prometheus to collect /metrics from every API copy. The label "release: monitoring" must match what
+# Prometheus was told to look for, or the target never appears.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels: { release: monitoring }
+spec:
+  selector:
+    matchLabels: { app: taskflow, app.kubernetes.io/instance: {{ .Release.Name }} }
+  endpoints: [{ port: http, path: /metrics, interval: 15s }]
+---
+# The workers have no Service, because nobody calls them. Prometheus finds their pods directly.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ .Release.Name }}-worker
+  labels: { release: monitoring }
+spec:
+  selector:
+    matchLabels: { app: taskflow-worker, app.kubernetes.io/instance: {{ .Release.Name }} }
+  podMetricsEndpoints: [{ port: metrics, interval: 15s }]
+{{- end }}

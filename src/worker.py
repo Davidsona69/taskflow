@@ -12,8 +12,11 @@ import time
 
 import psycopg2
 import redis
+from prometheus_client import start_http_server
 
-logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(message)s")
+from src import telemetry
+
+telemetry.set_up("taskflow-worker")
 log = logging.getLogger("worker")
 
 DSN = os.environ.get(
@@ -44,6 +47,9 @@ def process(payload: dict) -> None:
                 raise LookupError(f"no task with id {payload['id']}")
     finally:
         conn.close()
+    telemetry.COMPLETED.labels("done").inc()
+    if "queued_at" in payload:
+        telemetry.COMPLETION_TIME.observe(time.time() - payload["queued_at"])
     log.info(json.dumps({"event": "task_completed", "id": payload["id"]}))
 
 
@@ -58,6 +64,7 @@ def retry_or_bury(raw: bytes, error: Exception) -> None:
     ):  # not JSON, or not an object: retrying cannot help
         retries = MAX_RETRIES
     dead = retries >= MAX_RETRIES
+    telemetry.COMPLETED.labels("dead" if dead else "retried").inc()
     if dead:
         queue.rpush(DEAD_LETTERS, raw)
     else:
@@ -109,6 +116,10 @@ def run() -> None:
 
 
 if __name__ == "__main__":
+    # Asked from Redis whenever Prometheus comes by, so the numbers are never old.
+    telemetry.QUEUE_DEPTH.set_function(lambda: queue.llen(QUEUE))
+    telemetry.DEAD_LETTERS.set_function(lambda: queue.llen(DEAD_LETTERS))
+    start_http_server(int(os.getenv("METRICS_PORT", "9100")))
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     run()

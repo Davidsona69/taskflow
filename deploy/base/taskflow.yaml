@@ -62,7 +62,7 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: taskflow }
+metadata: { name: taskflow, labels: { app: taskflow } }
 spec:
   selector: { app: taskflow }
   ports: [{ name: http, port: 80, targetPort: http }]
@@ -85,6 +85,7 @@ spec:
           image: taskflow:1.0.0
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "src.worker"]
+          ports: [{ containerPort: 9100, name: metrics }]
           envFrom: [{ secretRef: { name: db-credentials } }]
           env:
             - { name: REDIS_URL, value: "redis://redis:6379/0" }

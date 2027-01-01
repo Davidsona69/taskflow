@@ -7,14 +7,19 @@ from threading import BoundedSemaphore
 
 import psycopg2
 import redis
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.psycopg2 import Psycopg2Instrumentor
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from psycopg2.pool import PoolError, ThreadedConnectionPool
 from pydantic import BaseModel
 
-logging.basicConfig(
-    level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(message)s"
-)  # structured output only
+from src import telemetry
+
+telemetry.set_up("taskflow-api")
+# One span for each SQL statement. The check looks for "psycopg2", and ours is called "psycopg2-binary".
+Psycopg2Instrumentor().instrument(skip_dep_check=True)
 log = logging.getLogger("taskflow")
 
 DSN = os.environ.get(
@@ -23,6 +28,8 @@ DSN = os.environ.get(
 VERSION = os.getenv("APP_VERSION", "dev")
 
 app = FastAPI(title="TaskFlow", version=VERSION)
+app.middleware("http")(telemetry.measure_requests)
+FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz,readyz,metrics")
 POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "10"))
 POOL_WAIT_SECONDS = 5
 pool: ThreadedConnectionPool | None = None
@@ -101,6 +108,12 @@ def readyz():
         raise HTTPException(status_code=503, detail="database unavailable") from exc
 
 
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    """The numbers Prometheus collects every 15 seconds."""
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
 @app.get("/tasks")
 def list_tasks(done: bool | None = Query(default=None)):
     sql = "SELECT id, title, done FROM tasks"
@@ -129,7 +142,9 @@ def create_task(task: Task):
 def complete_task(task_id: int):
     """Queue the work and answer at once. 202 means accepted, not finished."""
     try:
-        queue.rpush("tasks:complete", json.dumps({"id": task_id}))
+        queue.rpush(
+            "tasks:complete", json.dumps({"id": task_id, "queued_at": time.time()})
+        )
     except (redis.ConnectionError, redis.TimeoutError) as exc:
         raise HTTPException(status_code=503, detail="queue unavailable") from exc
     return {"status": "queued", "id": task_id}

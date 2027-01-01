@@ -39,6 +39,10 @@ spec:
           env:
             {{- include "taskflow.env" . | nindent 12 }}
             - { name: DB_POOL_SIZE, value: {{ .Values.database.poolSize | quote }} }
+            - { name: ENVIRONMENT, value: {{ .Release.Namespace }} }
+            {{- with .Values.monitoring.tracesTo }}
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ . | quote }} }
+            {{- end }}
           startupProbe:
             httpGet: { path: /healthz, port: http }
             failureThreshold: 30
