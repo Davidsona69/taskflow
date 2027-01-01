@@ -1,0 +1,12 @@
+# Checks that run on your own machine, before a mistake can reach the remote.
+# Set up once per clone:  pip install pre-commit && pre-commit install
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: local
+    hooks:
+      - id: conventional-commit
+        name: commit message follows Conventional Commits
+        stages: [commit-msg]
+        language: python
+        entry: python scripts/commit_rules.py check-file

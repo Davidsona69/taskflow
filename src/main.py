@@ -1,16 +1,22 @@
-import os, time, json, logging
+import json
+import logging
+import os
+import time
 from contextlib import contextmanager
-from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel
+
 import psycopg2
+from fastapi import FastAPI, HTTPException, Query
 from psycopg2.pool import SimpleConnectionPool
+from pydantic import BaseModel
 
 logging.basicConfig(
-    level=os.getenv("LOG_LEVEL", "INFO").upper(),
-    format="%(message)s")                       # structured output only
+    level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(message)s"
+)  # structured output only
 log = logging.getLogger("taskflow")
 
-DSN = os.environ.get("DATABASE_URL", "postgresql://taskflow:taskflow@localhost:5440/taskflow")
+DSN = os.environ.get(
+    "DATABASE_URL", "postgresql://taskflow:taskflow@localhost:5440/taskflow"
+)
 VERSION = os.getenv("APP_VERSION", "dev")
 
 app = FastAPI(title="TaskFlow", version=VERSION)
@@ -30,7 +36,7 @@ def cursor():
             yield cur
         conn.commit()
     finally:
-        pool.putconn(conn)                       # returning the connection matters
+        pool.putconn(conn)  # returning the connection matters
 
 
 @app.on_event("startup")
@@ -40,15 +46,20 @@ def startup() -> None:
         try:
             pool = SimpleConnectionPool(1, 10, DSN)
             with cursor() as cur:
-                cur.execute("CREATE TABLE IF NOT EXISTS tasks ("
-                            "id SERIAL PRIMARY KEY, title TEXT NOT NULL, "
-                            "done BOOLEAN NOT NULL DEFAULT false)")
+                cur.execute(
+                    "CREATE TABLE IF NOT EXISTS tasks ("
+                    "id SERIAL PRIMARY KEY, title TEXT NOT NULL, "
+                    "done BOOLEAN NOT NULL DEFAULT false)"
+                )
             log.info(json.dumps({"event": "db_connected", "attempt": attempt}))
             return
-        except Exception as exc:
-            log.warning(json.dumps({"event": "db_retry", "attempt": attempt,
-                                    "error": str(exc)[:200]}))
-            time.sleep(min(2 ** attempt, 10))
+        except psycopg2.Error as exc:
+            log.warning(
+                json.dumps(
+                    {"event": "db_retry", "attempt": attempt, "error": str(exc)[:200]}
+                )
+            )
+            time.sleep(min(2**attempt, 10))
     raise RuntimeError("database unreachable after 10 attempts")
 
 
@@ -65,8 +76,8 @@ def readyz():
         with cursor() as cur:
             cur.execute("SELECT 1")
         return {"status": "ready"}
-    except Exception:
-        raise HTTPException(status_code=503, detail="database unavailable")
+    except psycopg2.Error as exc:
+        raise HTTPException(status_code=503, detail="database unavailable") from exc
 
 
 @app.get("/tasks")
@@ -81,10 +92,13 @@ def list_tasks(done: bool | None = Query(default=None)):
         cur.execute(sql, params)
         return [{"id": r[0], "title": r[1], "done": r[2]} for r in cur.fetchall()]
 
+
 @app.post("/tasks", status_code=201)
 def create_task(task: Task):
     with cursor() as cur:
-        cur.execute("INSERT INTO tasks (title, done) VALUES (%s, %s) RETURNING id",
-                    (task.title, task.done))
+        cur.execute(
+            "INSERT INTO tasks (title, done) VALUES (%s, %s) RETURNING id",
+            (task.title, task.done),
+        )
         task_id = cur.fetchone()[0]
     return {"id": task_id, **task.model_dump()}
