@@ -1,5 +1,11 @@
 # Settings for the kube-prometheus-stack chart: Prometheus, Alertmanager and Grafana.
 # The Grafana password is not here. Without one, the chart makes a random one and keeps it in a Secret.
+# Prometheus can't read these four here, and can't in most rented clusters either. Left on, each one is an alert
+# that always fires, and people learn to ignore alerts.
+kubeEtcd: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeProxy: { enabled: false }
 prometheus:
   prometheusSpec:
     retention: 6h # enough for a lab. Production keeps weeks here and older data in cheap storage
