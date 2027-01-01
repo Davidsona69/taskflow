@@ -14,8 +14,9 @@ source "docker" "ubuntu" {
   commit = true
   # On the lab's network, so nginx can look up "taskflow" when it checks its configuration.
   run_command = ["-d", "-i", "-t", "--name=edge-bake", "--network=labnet", "--entrypoint=/bin/sh", "--", "{{.Image}}"]
-  # An empty ENTRYPOINT would count as "not set", and the image would keep the /bin/sh from the line above.
-  changes = ["EXPOSE 80", "ENTRYPOINT [\"nginx\", \"-g\", \"daemon off;\"]"]
+  # Both must be set. One that is empty counts as "not set", and the image would keep the /bin/sh from the line
+  # above, or Ubuntu's own /bin/bash.
+  changes = ["EXPOSE 80", "ENTRYPOINT [\"nginx\"]", "CMD [\"-g\", \"daemon off;\"]"]
 }
 
 build {
