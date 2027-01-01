@@ -1,0 +1,15 @@
+image: { repository: ghcr.io/OWNER/myservice, tag: local, digest: "" } # "local" is for "make up". Everywhere else, use the digest
+replicas: { min: 2, max: 6, targetCPU: 70 }
+env: {} # settings, such as LOG_LEVEL: info. Never passwords
+secretName: "" # a Kubernetes Secret whose contents become environment variables
+
+resources: # guesses. Measure, then change them
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 128Mi }
+
+network:
+  allowFrom: [ingress-nginx, monitoring] # namespaces that may call this service, besides its own
+  allowTo: [] # ports in the same namespace that it may call, such as 5432 for PostgreSQL
+
+monitoring: { enabled: false } # needs Prometheus and Grafana in the cluster
+alerts: { maxErrors: 0.01, maxSeconds: 0.5 } # 1% of requests; 99% of requests are faster than this

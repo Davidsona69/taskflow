@@ -1,0 +1,9 @@
+# What we expect to use in a month. A bucket costs nothing by itself: what is stored in it does.
+# Each build leaves about 50 MB, 200 builds a month, kept for 90 days.
+version: 0.1
+resource_usage:
+  module.artifacts.aws_s3_bucket.this:
+    standard:
+      storage_gb: 30
+      monthly_tier_1_requests: 1000
+      monthly_tier_2_requests: 5000

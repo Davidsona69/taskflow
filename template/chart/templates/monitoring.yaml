@@ -1,0 +1,38 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: { name: myservice, labels: { release: monitoring } }
+spec:
+  selector: { matchLabels: { app: myservice } }
+  endpoints: [{ port: http, path: /metrics, interval: 15s }]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: { name: myservice, labels: { release: monitoring } }
+spec:
+  groups:
+    - name: myservice
+      rules:
+        - alert: TooManyErrors
+          expr: (sum(rate(http_requests_total{service="myservice",status=~"5.."}[5m])) or vector(0)) / sum(rate(http_requests_total{service="myservice"}[5m])) > {{ .Values.alerts.maxErrors }}
+          for: 2m
+          labels: { severity: page }
+          annotations: { summary: "myservice: {{ "{{ $value | humanizePercentage }}" }} of requests fail", runbook_url: "https://github.com/OWNER/myservice/blob/main/docs/runbooks/errors.md" }
+        - alert: TooSlow
+          expr: histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{service="myservice"}[5m]))) > {{ .Values.alerts.maxSeconds }}
+          for: 5m
+          labels: { severity: page }
+          annotations: { summary: "myservice: 1% of requests take longer than {{ "{{ $value | humanizeDuration }}" }}", runbook_url: "https://github.com/OWNER/myservice/blob/main/docs/runbooks/errors.md" }
+        # Without a ready copy nobody counts errors, and the alerts above stay silent.
+        - alert: NobodyIsServing
+          expr: kube_deployment_status_replicas_available{namespace="{{ .Release.Namespace }}",deployment="myservice"} == 0
+          for: 1m
+          labels: { severity: page }
+          annotations: { summary: "myservice: no copy can serve", runbook_url: "https://github.com/OWNER/myservice/blob/main/docs/runbooks/errors.md" }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: myservice-dashboard, labels: { grafana_dashboard: "1" } }
+data:
+  myservice.json: {{ .Files.Get "dashboard.json" | toJson }}
+{{- end }}
