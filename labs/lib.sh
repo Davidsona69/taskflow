@@ -62,5 +62,7 @@ ask() { # PromQL: prints the values, one for each line, with their labels
 }
 number() { ask "$1" | head -1 | awk -v f="${2:-%.0f}" '{printf f, $NF}'; } # PromQL, printf format: one number
 targets_up() { # waits until Prometheus reads this many TaskFlow pods
-  until [ "$(number 'count(up{namespace="default"} == 1)')" = "$1" ]; do sleep 3; done
+  # pod!="": Kubernetes' own API server also counts as a target in the default namespace.
+  for _ in $(seq 100); do [ "$(number 'count(up{namespace="default",pod!=""} == 1)')" != "$1" ] || return 0; sleep 3; done
+  say "Prometheus did not find $1 pods within 5 minutes."; return 1
 }

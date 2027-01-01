@@ -14,7 +14,7 @@ stack() {
   for name in loki tempo alloy; do quiet kubectl rollout status -n monitoring "deployment/$name" --timeout=180s; done
   taskflow_up --set monitoring.tracesTo=http://tempo.monitoring:4317
   targets_up 5
-  say "## Session 11: what Prometheus reads"; say ""; code "$(ask 'up{namespace="default"}' | awk '{print $NF, $0}' | cut -c1-120)"
+  say "## Session 11: what Prometheus reads"; say ""; code "$(ask 'up{namespace="default",pod!=""}' | awk '{print $NF, $0}' | cut -c1-120)"
   SCRIPT=mixed.js load_start load 0 120s http://taskflow; result=$(load_result load)
   say "Load: \`$result\`"; say ""
   say "## The four questions"; say ""; say "| Question | Answer |"; say "|---|---|"
@@ -25,9 +25,10 @@ stack() {
   say "| The manual's availability query, when nothing fails | $(ask '1 - (sum(rate(http_requests_total{status=~"5.."}[3m])) / sum(rate(http_requests_total[3m])))' | wc -l) answers |"
   say ""; say "## TC 11.2: from a slow request to its log lines"; say ""
   kubectl exec postgres-0 -- psql -qU taskflow -c "ALTER TABLE tasks RENAME TO tasks_real; CREATE VIEW tasks AS WITH delay AS MATERIALIZED (SELECT pg_sleep(0.4)) SELECT t.id, t.title, t.done FROM tasks_real t, delay WHERE t.id < 10"
+  since=$(date +%s)
   quiet kubectl run slow --image=taskflow:1.0.0 --restart=Never --command -- python -c 'import urllib.request as u; [u.urlopen("http://taskflow/tasks").read() for _ in range(5)]'
   sleep 20; tempo() { kubectl get --raw "/api/v1/namespaces/monitoring/services/tempo:3200/proxy$1"; }
-  tempo "/api/search?limit=1&q=$(jq -rn '"{ resource.service.name = \"taskflow-api\" && duration > 400ms }" | @uri')" >"$OUT/search.json"
+  tempo "/api/search?limit=1&start=$since&end=$(date +%s)&q=$(jq -rn '"{ resource.service.name = \"taskflow-api\" && duration > 400ms }" | @uri')" >"$OUT/search.json"
   trace=$(jq -r '.traces[0].traceID' "$OUT/search.json"); trace=$(printf '%32s' "$trace" | tr ' ' 0)
   say "The database was made 400 ms slower. Tempo was asked for requests slower than that, and found \`$trace\`:"; say ""
   tempo "/api/traces/$trace" >"$OUT/trace.json"
