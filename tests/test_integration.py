@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg2.extensions import TRANSACTION_STATUS_IDLE
 from testcontainers.postgres import PostgresContainer
 from testcontainers.redis import RedisContainer
 
@@ -101,6 +102,13 @@ def test_the_api_follows_a_change_of_user_without_a_restart(
 
     who()  # the last use of a connection that still belongs to the old user
     assert who() == "next_user"
+
+
+def test_a_request_makes_one_trip_to_the_database(client):
+    with main.cursor() as cur:
+        cur.execute("SELECT 1")
+        status = cur.connection.info.transaction_status
+    assert status == TRANSACTION_STATUS_IDLE  # no BEGIN was sent, so no COMMIT is due
 
 
 def test_a_migration_never_runs_twice(client, stack):
