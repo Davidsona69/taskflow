@@ -8,3 +8,4 @@ opentelemetry-sdk==1.46.2
 opentelemetry-exporter-otlp-proto-grpc==1.46.2
 opentelemetry-instrumentation-fastapi==0.67b2
 opentelemetry-instrumentation-psycopg2==0.67b2
+python-multipart==0.0.6
