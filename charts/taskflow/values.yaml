@@ -26,7 +26,11 @@ ingress:
   enabled: true
   className: nginx
   host: taskflow.localtest.me
-  tls: { enabled: false, secretName: taskflow-tls }
+  tls: { enabled: false, secretName: taskflow-tls, issuer: selfsigned }
+  # The defaults are 60 seconds. Held that long, a few slow requests use up every connection.
+  connectTimeout: 2 # seconds to reach a pod on the same network; more means it is gone
+  readTimeout: 10 # well above our slowest normal answer
+  attempts: 2 # one retry. Each extra attempt is extra load on pods that are already struggling
 
 # The Secret must already exist in the namespace. The chart only knows its name, never its contents.
 database: { secretName: db-credentials, host: postgres, poolSize: 5 }

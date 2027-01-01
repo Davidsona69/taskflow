@@ -1,0 +1,16 @@
+# promtool test rules: 20 days left must alert, 22 days must not.
+rule_files: [rules.yaml]
+evaluation_interval: 10m
+tests:
+  - interval: 10m
+    input_series:
+      - { series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="prod",name="taskflow-tls"}', values: "1728000x20" }
+      - { series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="dev",name="taskflow-tls"}', values: "1908000x20" }
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: CertificateExpiresSoon
+        exp_alerts:
+          - exp_labels: { severity: ticket, namespace: prod, name: taskflow-tls }
+            exp_annotations:
+              summary: "prod/taskflow-tls expires in 20 days"
+              action: "Renewal should have happened at 30 days. Start with: kubectl describe certificate -n prod taskflow-tls"

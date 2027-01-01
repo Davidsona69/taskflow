@@ -11,7 +11,7 @@ quiet() { "$@" >>"$OUT/commands.log" 2>&1; }
 
 cluster_up() { # creates the three-node cluster and loads two versions of the image
   # The labs talk to the cluster from inside, and port 443 is sometimes taken on GitHub's machines.
-  sed '/extraPortMappings/,/443/d' "${1:-kind-config.yaml}" >"$OUT/kind.yaml"
+  if [ "${2:-}" = keep-ports ]; then cp "$1" "$OUT/kind.yaml"; else sed '/extraPortMappings/,/443/d' "${1:-kind-config.yaml}" >"$OUT/kind.yaml"; fi
   quiet kind create cluster --name taskflow --config "$OUT/kind.yaml" --wait 120s
   quiet docker build -t taskflow:1.0.0 .
   quiet docker tag taskflow:1.0.0 taskflow:1.1.0
