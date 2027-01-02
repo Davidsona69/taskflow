@@ -46,3 +46,25 @@ tests:
         exp_alerts:
           - exp_labels: { severity: ticket, team: taskflow, name: taskflow, namespace: prod }
             exp_annotations: { summary: "The new version of taskflow in prod was bad and has been stopped. Users are on the old one. Undo the change in taskflow-config" }
+  - name: requests use nearly all database connections
+    interval: 30s
+    input_series:
+      - { series: 'db_connections_busy{pod="a"}', values: "1x4 5x20" }
+      - { series: 'db_connections_allowed{pod="a"}', values: "5x24" }
+    alert_rule_test:
+      - { eval_time: 2m, alertname: DatabaseConnectionsBusy }
+      - eval_time: 8m
+        alertname: DatabaseConnectionsBusy
+        exp_alerts:
+          - exp_labels: { severity: ticket, team: taskflow }
+            exp_annotations: { summary: "100% of the database connections are in use. Soon requests have to wait for one" }
+  - name: a label with too many values
+    interval: 1m # Prometheus forgets a number after 5 minutes, so a longer interval would leave gaps.
+    input_series: [{ series: prometheus_tsdb_head_series, values: "38729x1500 144620x200" }]
+    alert_rule_test:
+      - { eval_time: 1d, alertname: SeriesDoubled }
+      - eval_time: 27h
+        alertname: SeriesDoubled
+        exp_alerts:
+          - exp_labels: { severity: ticket, team: taskflow }
+            exp_annotations: { summary: "Prometheus keeps twice as many series as yesterday. Probably a label has too many different values" }

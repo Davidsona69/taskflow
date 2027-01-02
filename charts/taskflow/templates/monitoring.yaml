@@ -13,6 +13,7 @@ spec:
   selector:
     matchLabels: { app: taskflow, app.kubernetes.io/instance: {{ .Release.Name }} }
   podTargetLabels: [rollouts-pod-template-hash]
+  sampleLimit: {{ .Values.monitoring.sampleLimit }}
   podMetricsEndpoints: [{ port: http, path: /metrics, interval: 15s }]
 {{- else }}
 apiVersion: monitoring.coreos.com/v1
@@ -23,6 +24,7 @@ metadata:
 spec:
   selector:
     matchLabels: { app: taskflow, app.kubernetes.io/instance: {{ .Release.Name }} }
+  sampleLimit: {{ .Values.monitoring.sampleLimit }}
   endpoints: [{ port: http, path: /metrics, interval: 15s }]
 {{- end }}
 ---
@@ -35,5 +37,6 @@ metadata:
 spec:
   selector:
     matchLabels: { app: taskflow-worker, app.kubernetes.io/instance: {{ .Release.Name }} }
+  sampleLimit: {{ .Values.monitoring.sampleLimit }}
   podMetricsEndpoints: [{ port: metrics, interval: 15s }]
 {{- end }}
