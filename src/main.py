@@ -134,8 +134,9 @@ def list_tasks(
 def create_task(task: Task):
     with cursor() as cur:
         cur.execute(
-            "INSERT INTO tasks (title, done) VALUES (%s, %s) RETURNING id",
-            (task.title, task.done),
+            # Both columns, until no copy reads the old one. See docs/runbooks/rename-a-column.md.
+            "INSERT INTO tasks (title, name, done) VALUES (%s, %s, %s) RETURNING id",
+            (task.title, task.title, task.done),
         )
         task_id = cur.fetchone()[0]
     return {"id": task_id, **task.model_dump()}
