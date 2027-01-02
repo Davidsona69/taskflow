@@ -68,19 +68,23 @@ Nobody can skip a step. `promote.sh prod` has no choice of version: it takes wha
 |---|---|---|---|
 | Good | Complete after 190 s | 100% | 9,901, **0** |
 | 30% of its answers are errors | **Stopped after 63 s** | 10% | 7,801, **48** (0.6%) |
-| Slow: every answer 0.8 s later, no errors | *not measured yet* | | |
+| Slow: every answer 0.8 s later, no errors | **Stopped after 64 s** | 10% | 7,800, **0** |
 
 Without the canary, the bad release would have reached everybody, and about 2,300 of the 7,801 would have failed.
 
 ### Two things this experiment found in our own work
 
-**The repair had to wait behind the fault.** After the bad release was stopped, we undid the commit. Nothing happened for 15 minutes. Argo CD was still trying the bad commit again and again, up to ten times, and looks at a newer one only after that. Users noticed nothing, because they were on the old version, but nobody could have released anything. The setting is called `retry.refresh`, and it is off by default. It is switched on now. *The same test with it has not finished yet.*
+**The repair had to wait behind the fault.** After the bad release was stopped, we undid the commit. Nothing happened for 15 minutes. Argo CD was still trying the bad commit again and again, up to ten times, and looks at a newer one only after that. Users noticed nothing, because they were on the old version, but nobody could have released anything. The setting is called `retry.refresh`, and it is off by default. We switched it on, and measured again: still 543 seconds.
 
-**The alarm had the wrong word.** "A release was stopped" never rang. On the screen, Argo Rollouts calls that state `Degraded`. In its numbers for Prometheus, the same program calls it `Abort`. Our test for the alarm had been green all along, because we had put the same wrong word into its made-up numbers. Both are corrected. *Whether it rings for a real stopped release has not been seen yet.*
+So we read the source code of Argo CD 3.6.7. A running sync keeps its own copy of the application's settings. `refresh` only forgets the commit number, and not that copy. Our version is written in those settings, so every retry used the bad one again. After the last retry, Argo CD gives up on the bad version and takes a different one at once. So the real repair is to **allow three retries instead of ten**:
+
+REPAIR_TABLE
+
+**The alarm had the wrong word.** "A release was stopped" never rang. On the screen, Argo Rollouts calls that state `Degraded`. In its numbers for Prometheus, the same program calls it `Abort`. Our test for the alarm had been green all along, because we had put the same wrong word into its made-up numbers. Both are corrected. In the next run, it rang for a real stopped release.
 
 ## TC 15.4: slow, without a single error
 
-*Not measured yet. The check is built: the release stops when the slowest 1% of the answers take longer than half a second.*
+A release in which every answer takes 0.8 seconds longer, and nothing fails. The release stops when the slowest 1% of the new version's answers take longer than half a second. They took 1 second instead of 5 milliseconds. So it was **stopped after 64 seconds, at 10% of the users**. Of 7,800 requests, none failed: the check for errors alone would have let this release through to everybody.
 
 Counting errors only asks "did an answer come?". A page that takes ten seconds is an answer too. So a whole kind of bad release stays invisible: a missing index, a cache that no longer works, a library that got slower.
 

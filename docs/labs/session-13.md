@@ -32,8 +32,9 @@ Removing the old column too early: 74 failures in 8 seconds. Going back a versio
 | Day | Three rounds | Checks that failed |
 |---|---|---|
 | 1 January 2027 | 11 s, 11 s, 11 s | 169, 155, 155 |
+| 2 January 2027 | 10 s, 10 s, 11 s | 156, 173, 172 |
 
-*The manual asks for three different days. Two are still missing.*
+*The manual asks for three different days. One is still missing.*
 
 **A way back that nobody has tried doesn't exist.** It may need a permission somebody lost, an image that was deleted, or a database that has already changed. One finds out at the worst
 moment. **Our schedule:** once a month, and after every change to how we release. A different person each time.

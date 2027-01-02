@@ -32,7 +32,7 @@ Session 15 had the most faults of all, and none of them gave an error message.
 - **The message from Git to Argo CD** never arrived. Our Git server refuses to call addresses inside its own network, and says so only in its log. We noticed it because a revert took 360 seconds. Now the lab sends a test message first.
 - **A deleted production came back without tables.** Every copy said "ready", and every request failed. The tables were made by a job around each release, and Argo CD leaves such jobs out when it repairs something.
 - **A bad release that nobody stopped.** The made-up users had gone home before it began. Without users, there is nothing to judge. A real release at three in the morning has the same problem.
-- **The repair waited behind the fault.** After a bad release, `git revert` did nothing for 15 minutes, because Argo CD was still trying the bad commit again and again. The setting that changes this is off by default.
+- **The repair waited behind the fault.** After a bad release, `git revert` did nothing for 15 minutes, because Argo CD was still trying the bad commit again and again. We found a setting whose description fitted, switched it on, and wrote down that it was solved. Measured again, it still took 9 minutes. See [session 15](labs/session-15.md).
 
 *Learned:* "no error" is not the same as "it works". Each part needs one moment in which we see it do its job.
 
@@ -61,7 +61,7 @@ ingress-nginx, which the manual uses, was archived in March 2026. It still works
 | A certificate that browsers trust | No domain | One signed by ourselves. Only the issuer's name would change |
 | Demand a review from a second person | The repository has one person, who can't approve their own work | `CODEOWNERS` asks. The rule is described |
 | A week of measurements for the right sizes | The cluster lives for an hour | A day of work, squeezed into 16 minutes. It can't show what happens at a weekend, or slow growth |
-| The rollback drill on three days | One day so far | 11, 11 and 11 seconds on the first |
+| The rollback drill on three days | Two days so far | 11, 11 and 11 seconds on the first, 10, 10 and 11 on the second |
 | Somebody else using our template | Nobody has yet | A machine followed the instructions from a clean copy |
 
 ## With two more weeks
