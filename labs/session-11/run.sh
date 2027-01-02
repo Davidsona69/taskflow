@@ -24,7 +24,7 @@ stack() {
   say "| Memory used, of the limit, fullest API pod | $(number '100 * max(container_memory_working_set_bytes{container="api"} / on (pod, container) kube_pod_container_resource_limits{container="api",resource="memory"})')% |"
   say "| The manual's availability query, when nothing fails | $(ask '1 - (sum(rate(http_requests_total{status=~"5.."}[3m])) / sum(rate(http_requests_total[3m])))' | wc -l) answers |"
   say ""; say "## TC 11.2: from a slow request to its log lines"; say ""
-  kubectl exec postgres-0 -- psql -qU taskflow -c "ALTER TABLE tasks RENAME TO tasks_real; CREATE VIEW tasks AS WITH delay AS MATERIALIZED (SELECT pg_sleep(0.4)) SELECT t.id, t.title, t.done FROM tasks_real t, delay WHERE t.id < 10"
+  kubectl exec postgres-0 -- psql -qU taskflow -c "ALTER TABLE tasks RENAME TO tasks_real; CREATE VIEW tasks AS WITH delay AS MATERIALIZED (SELECT pg_sleep(0.4)) SELECT t.id, t.name, t.done FROM tasks_real t, delay WHERE t.id < 10"
   since=$(date +%s)
   quiet kubectl run slow --image=taskflow:1.0.0 --restart=Never --command -- python -c 'import urllib.request as u; [u.urlopen("http://taskflow/tasks").read() for _ in range(5)]'
   sleep 20; tempo() { kubectl get --raw "/api/v1/namespaces/monitoring/services/tempo:3200/proxy$1"; }
@@ -47,7 +47,7 @@ cardinality() {
   sed -i 's/route = getattr(request.scope.get("route"), "path", "unmatched")/route = request.url.path/' src/telemetry.py; grep -q 'route = request.url.path' src/telemetry.py
   quiet docker build -t taskflow:raw-path .; quiet kind load docker-image taskflow:raw-path --name taskflow
   monitoring_up $LIGHT; taskflow_up --set autoscaling.enabled=false; targets_up 5
-  kubectl exec postgres-0 -- psql -qU taskflow -c "INSERT INTO tasks (title) SELECT 'x' FROM generate_series(1, 6000)"
+  kubectl exec postgres-0 -- psql -qU taskflow -c "INSERT INTO tasks (name) SELECT 'x' FROM generate_series(1, 6000)"
   say "## TC 11.1: an id in a label"; say ""; say "6,000 requests to /tasks/1/complete, /tasks/2/complete and so on, twice."; say ""
   say "| Label used for the address | Request series | All series in Prometheus | Memory of Prometheus (MB) | Size of one /metrics answer (KB) |"; say "|---|---|---|---|---|"
   row() { sleep 35; say "| $1 | $(number 'count({__name__=~"http_request.*"})') | $(number 'prometheus_tsdb_head_series') | $(number 'process_resident_memory_bytes{job=~".*prometheus.*",container="prometheus"} / 1e6') | $(($(kubectl get --raw /api/v1/namespaces/default/services/taskflow:http/proxy/metrics | wc -c) / 1024)) |"; }
@@ -60,7 +60,7 @@ cardinality() {
 
 queue() {
   cluster_up; monitoring_up $LIGHT; taskflow_up --set autoscaling.enabled=false --set worker.replicaCount=1; targets_up 4
-  kubectl exec postgres-0 -- psql -qU taskflow -c "INSERT INTO tasks (title) SELECT 'x' FROM generate_series(1, 20000)"
+  kubectl exec postgres-0 -- psql -qU taskflow -c "INSERT INTO tasks (name) SELECT 'x' FROM generate_series(1, 20000)"
   workers() { quiet kubectl scale deployment/taskflow-worker --replicas="$1"; quiet kubectl rollout status deployment/taskflow-worker --timeout=90s; until [ "$(kubectl get pods -l app=taskflow-worker -o name | wc -l)" = "$1" ]; do sleep 1; done; }
   depth() { kubectl exec deployment/redis -- redis-cli LLEN tasks:complete | tr -d '\r'; }
   say "## TC 11.4: how deep may the queue get?"; say ""; say "All messages arrive at once. The last one waits longest."; say ""
