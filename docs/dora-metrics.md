@@ -5,7 +5,7 @@ Four questions, known as the DORA metrics, tell how well a team releases softwar
 | Question | Our answer | Where it comes from |
 |---|---|---|
 | How often do we release to production? | **No real release yet** | There is no production that somebody uses |
-| How long from a finished change to the users? (*lead time*) | **About 3 minutes for the machines** | Four real runs on `main`: 135 to 153 s until the signed image is published. Then 25 s, 26 s and 32 s for the three environments ([session-15](labs/session-15.md)) |
+| How long from a finished change to the users? (*lead time*) | **About 4 minutes for the machines** | Four real runs on `main`: 135 to 153 s until the signed image is published. Then 25 s, 26 s and 32 s for the three environments ([session-15](labs/session-15.md)) |
 | How many releases have to be undone? | **No real number** | We made bad releases on purpose, so a percentage would mean nothing |
 | How long until it works again? | **49 seconds** after the decision | `git revert` in production, measured. Before that, the alarm needs 71 to 188 seconds |
 
@@ -31,6 +31,6 @@ The manual's own commands count something slightly different. They look for the 
 
 ## Where a real team should look first
 
-Our machines need about 3 minutes. In most teams, a change waits for hours or days until somebody reads it. So the first thing to improve is the size of the changes: a small one is read today, a large one tomorrow. That is also why this repository has many small pull requests and not one large one.
+Our machines need about 4 minutes. In most teams, a change waits for hours or days until somebody reads it. So the first thing to improve is the size of the changes: a small one is read today, a large one tomorrow. That is also why this repository has many small pull requests and not one large one.
 
 **And never use these numbers to compare people.** Once somebody is judged by the number of releases, there will be many releases.
