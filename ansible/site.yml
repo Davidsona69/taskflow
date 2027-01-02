@@ -1,0 +1,4 @@
+- name: Put a reverse proxy in front of TaskFlow
+  hosts: web
+  become: true
+  roles: [edge]

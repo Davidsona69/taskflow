@@ -1,0 +1,9 @@
+galaxy_info:
+  namespace: taskflow
+  role_name: edge
+  author: David
+  description: nginx as a reverse proxy in front of TaskFlow
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms: [{ name: Ubuntu, versions: [noble] }]
+dependencies: []
