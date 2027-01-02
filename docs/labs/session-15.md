@@ -81,6 +81,7 @@ So we read the source code of Argo CD 3.6.7. A running sync keeps its own copy o
 | After a bad release was stopped | The repair began | Everything was well |
 |---|---|---|
 | Ten retries | | after 543 s |
+| Five retries, repaired in the same second | after 323 s | after 348 s |
 | Three retries, repaired in the same second | after 170 s | after 197 s |
 | Three retries, repaired two minutes later | after 51 s | after 76 s |
 
