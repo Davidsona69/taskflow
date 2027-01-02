@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Session 15 experiments.  Usage: run.sh selfheal | promotion | canary
+# Session 15 experiments.  Usage: run.sh selfheal | promotion | canary | waiting
 # Needs docker, kind, kubectl, helm, jq, yq and git.
-PART=${1:?say which part: selfheal, promotion or canary}
+PART=${1:?say which part: selfheal, promotion, canary or waiting}
 LAB=session-15
 source "$(dirname "$0")/../lib.sh"
 OUT=$(realpath "$OUT") REPORT=$(realpath "$REPORT")
@@ -143,7 +143,7 @@ promotion() {
   say "| After putting the backup back | $(sql "SELECT count(*) FROM tasks"). The $((before - $(sql "SELECT count(*) FROM tasks"))) tasks made after the backup are lost |"
 }
 
-canary() {
+canary_up() { # a cluster in which production is released to a few users first
   HOST=taskflow.localtest.me
   prepare() { # everything a canary needs, before Argo CD starts
     quiet kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
@@ -158,18 +158,21 @@ canary() {
   ENVS=prod INGRESS=true CANARY=true argocd_up; git checkout -q deploy/config-repo
   rollout() { kubectl get rollout/taskflow -n prod -o json; }
   begun() { hash=$(rollout | jq -r .status.stableRS); since=$(date +%s); until [ "$(rollout | jq -r .status.currentPodHash)" != "$hash" ]; do sleep 1; limit "the release did not start"; done; since=$(date +%s); }
-  follow() { # version: watches until the release is finished or stopped
-    top=0
-    while :; do
-      now=$(rollout); phase=$(jq -r .status.phase <<<"$now"); weight=$(jq -r '.status.canary.weights.canary.weight // 0' <<<"$now"); [ "$weight" -le $top ] || { top=$weight; path="$path $weight% at $(($(date +%s) - since)) s,"; }
-      [ "$phase" = Degraded ] && break; [ "$phase" = Healthy ] && [ "$(jq -r .status.stableRS <<<"$now")" != "$hash" ] && break; sleep 1; limit "the release never ended"
-    done; ended=$(($(date +%s) - since))
-  }
+}
+follow() { # watches until the release is finished or stopped
+  top=0
+  while :; do
+    now=$(rollout); phase=$(jq -r .status.phase <<<"$now"); weight=$(jq -r '.status.canary.weights.canary.weight // 0' <<<"$now"); [ "$weight" -le $top ] || { top=$weight; path="$path $weight% at $(($(date +%s) - since)) s,"; }
+    [ "$phase" = Degraded ] && break; [ "$phase" = Healthy ] && [ "$(jq -r .status.stableRS <<<"$now")" != "$hash" ] && break; sleep 1; limit "the release never ended"
+  done; ended=$(($(date +%s) - since))
+}
+canary() {
+  canary_up
   attempt() { # version, what is in it
     # The users come when the release begins, however long the commit took to get there. Without users there is
     # nothing to judge, and then the release waits for a person.
     path=""; settled taskflow-prod; release prod "$1"; begun; SCRIPT=steady.js load_start "load-$1" 30 "${3}s" http://ingress-nginx-controller.ingress-nginx.svc/tasks HOST=$HOST
-    follow "$1"; [ -z "${4:-}" ] || $4; result=$(load_result "load-$1")
+    follow; [ -z "${4:-}" ] || $4; result=$(load_result "load-$1")
     why=$(kubectl get analysisrun -n prod --sort-by=.metadata.creationTimestamp -o json | jq -r '.items[-1].status | "\(.phase). " + ([.metricResults[] | "\(.name): \([.measurements[].value] | join(" "))"] | join("; "))')
     say "### $2"; say ""; say "| | |"; say "|---|---|"
     say "| The release ended | **$phase** after $ended s |"; say "| Share of users on the new version |$path highest $top% |"
@@ -183,13 +186,28 @@ canary() {
   tree() { code "$(docker run --rm --network host -v "$HOME/.kube:/k:ro" -e KUBECONFIG=/k/config -u 0 quay.io/argoproj/kubectl-argo-rollouts:v1.11.0 get rollout taskflow -n prod --no-color 2>&1 | cut -c1-150 | head -45)"; }
   attempt broken "A release in which 30% of the answers are errors" 260 tree
   say "Alert for the team: $(for _ in $(seq 30); do a=$(ask 'ALERTS{alertname="ReleaseStopped",alertstate="firing"}'); [ -z "$a" ] || break; sleep 5; done; echo "${a:-none}")"; say ""
-  since=$(date +%s); quiet git -C "$CONFIG" revert --no-edit HEAD; quiet git -C "$CONFIG" push "$LOCAL/taskflow-config.git" HEAD:refs/heads/main; settled taskflow-prod; say "After \`git revert\`, Argo CD was satisfied again in $(($(date +%s) - since)) s."; say ""
+  repair; settled taskflow-prod
   version slow "__import__('time').sleep(0.8)"; attempt slow "TC 15.4: a release without any error, but 0.8 seconds slower" 260
   say "The error check alone would have let this one through to every user."
-  say ""; say "### A revert while a canary is still running"; say ""
-  quiet git -C "$CONFIG" revert --no-edit HEAD; quiet git -C "$CONFIG" push "$LOCAL/taskflow-config.git" HEAD:refs/heads/main; settled taskflow-prod
-  version three; release prod three; sleep 40; since=$(date +%s); quiet git -C "$CONFIG" revert --no-edit HEAD; quiet git -C "$CONFIG" push "$LOCAL/taskflow-config.git" HEAD:refs/heads/main
-  until [ "$(rollout | jq -r '.spec.template.spec.containers[0].image | endswith("'"$digest_good"'")')" = true ]; do sleep 1; limit "the revert was never used"; done; say "The revert took effect after $(($(date +%s) - since)) s. Argo CD finishes one release before it starts the next."
+}
+
+repair() { quiet git -C "$CONFIG" revert --no-edit HEAD; quiet git -C "$CONFIG" push "$LOCAL/taskflow-config.git" HEAD:refs/heads/main; }
+# How long does the repair of a bad release wait? Argo CD first finishes what it has begun, with all its retries.
+waits() { # version, seconds until somebody undoes it, what to call it
+  path=""; settled taskflow-prod; release prod "$1"; begun; load_start "wait-$1-$2" 30 150s http://ingress-nginx-controller.ingress-nginx.svc/tasks HOST=$HOST
+  follow; say "| $3 | $phase after $ended s | $(kubectl get application taskflow-prod -n argocd -o jsonpath='{.status.operationState.retryCount}') |"
+  sleep "$2"; before=$(kubectl get application taskflow-prod -n argocd -o json | jq -r '.status.operationState | "\(.phase), retry \(.retryCount // 0)"')
+  repair; since=$(date +%s)
+  until [ "$(kubectl get application taskflow-prod -n argocd -o json | jq -r '.status.operationState.operation.sync.sources[0].targetRevision == .spec.sources[0].targetRevision and .spec.sources[0].targetRevision == "'"$commit_one"'"')" = true ]; do sleep 1; limit "the repair never began"; done; began=$(($(date +%s) - since))
+  settled taskflow-prod; say "| …repaired $2 s later. Argo CD then: $before | the repair began after **$began s** | all is well after **$(($(date +%s) - since)) s** |"
+  quiet kubectl delete pod "wait-$1-$2" --wait=false
+}
+waiting() {
+  canary_up; settled taskflow-prod; say "## How long does a repair wait?"; say ""
+  say "Retries allowed: $(yq .spec.syncPolicy.retry.limit "$CONFIG/apps/taskflow-prod.yaml"). The very first installation was complete after $first s, and needed $(kubectl get application taskflow-prod -n argocd -o jsonpath='{.status.operationState.retryCount}') retries."; say ""
+  say "| | | |"; say "|---|---|---|"
+  version broken "if __import__('random').random() < 0.3: raise RuntimeError('a bug')"
+  waits broken 0 "A bad release"; waits broken 120 "The same again"
 }
 
 "$PART"
