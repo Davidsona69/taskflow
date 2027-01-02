@@ -1,0 +1,19 @@
+# For your Argo CD repository. A release is one change in this file, and undoing it is a "git revert".
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: myservice, namespace: argocd }
+spec:
+  project: default # ask the platform team for a project of your own
+  source:
+    repoURL: https://github.com/OWNER/myservice
+    targetRevision: main # better: the commit that the image was built from
+    path: chart
+    helm:
+      releaseName: myservice
+      valuesObject:
+        image: { digest: "" } # sha256:..., from the summary of your pipeline
+        monitoring: { enabled: true }
+  destination: { server: https://kubernetes.default.svc, namespace: myservice }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
