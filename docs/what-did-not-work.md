@@ -23,6 +23,8 @@ slower. After the real repair, 0 of 1,351 failed.
 
 - **The alarm for a stopped release** never rang. It waited for the word `Degraded`, which Argo Rollouts shows on the screen. In its numbers, the same program says `Abort`. Our test was green, because we had typed the same wrong word into its made-up numbers.
 
+- **Every check was green for an image that could not serve anybody.** All of them ran the code in the folder, and none ran the image ([session 1](labs/session-01.md)).
+
 *Learned:* a test with made-up numbers shows that the alarm understands what we made up. Only a real fault shows the rest.
 
 ## It was set up, but it never worked

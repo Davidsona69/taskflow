@@ -1,11 +1,11 @@
 # Results, session by session
 
 What we measured, and the answers to the lab manual's task cases. Every number comes from a run on GitHub's machines on
-1 January 2027. To repeat one: push to the branch `lab/session-NN`, or start the workflow "lab NN" by hand.
+1 or 2 January 2027. To repeat one: push to the branch `lab/session-NN`, or start the workflow "lab NN" by hand.
 
 | Session | Results | Other documents |
 |---|---|---|
-| 1 Git | | [leaked credential](../runbooks/leaked-credential.md), [branching](../adr/0001-branching.md) |
+| 1 Git | [session-01](session-01.md) | [leaked credential](../runbooks/leaked-credential.md), [branching](../adr/0001-branching.md) |
 | 2 Pipeline | [session-02](session-02.md) | [ci-policy](../ci-policy.md) |
 | 3 Images | [session-03](session-03.md) | [cve-triage](../cve-triage.md) |
 | 4 Compose and queue | [session-04](session-04.md) | |

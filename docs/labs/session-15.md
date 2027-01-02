@@ -54,7 +54,7 @@ The third line is the dangerous one. The manual's setting only stops Argo CD fro
 | Staging | 1 s | 26 s |
 | Production, 4 copies and 2 workers | 2 s | 32 s |
 
-The pipeline from Session 2 takes 55 seconds before that. So the machines need less than **two and a half minutes for everything together**. Where does the time really go? To people: reading, approving, and waiting for the next morning. To become faster, we would have to make the changes smaller, and not the machines quicker.
+On `main`, the pipeline takes 135 to 153 seconds before that, because there it also builds the image for two kinds of processors, publishes and signs it. So the machines need **about four minutes for all three environments, one after the other**. Where does the time really go? To people: reading, approving, and waiting for the next morning. To become faster, we would have to make the changes smaller, and not the machines quicker.
 
 Nobody can skip a step. `promote.sh prod` has no choice of version: it takes what staging runs.
 
@@ -81,6 +81,7 @@ So we read the source code of Argo CD 3.6.7. A running sync keeps its own copy o
 | After a bad release was stopped | The repair began | Everything was well |
 |---|---|---|
 | Ten retries | | after 543 s |
+| Five retries, repaired in the same second | after 323 s | after 348 s |
 | Three retries, repaired in the same second | after 170 s | after 197 s |
 | Three retries, repaired two minutes later | after 51 s | after 76 s |
 
