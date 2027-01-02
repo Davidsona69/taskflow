@@ -27,7 +27,7 @@ promote() {
   digest=$(docker inspect --format '{{index .RepoDigests 0}}' localhost:5001/taskflow:1.0.0 | cut -d@ -f2)
   say "## Session 7: one image, three environments"; say ""; say "Built once. Digest: \`$digest\`"; say ""
   for env in dev staging prod; do
-    quiet kubectl create namespace "$env"; quiet kubectl apply -n "$env" -f deploy/base/datastores.yaml
+    quiet kubectl create namespace "$env"; quiet scripts/create-secrets.sh "$env"; quiet kubectl apply -n "$env" -f deploy/base/datastores.yaml
     quiet kubectl rollout status -n "$env" statefulset/postgres --timeout=180s
     quiet release "$env" --set image.digest="$digest" --atomic --timeout 3m
   done

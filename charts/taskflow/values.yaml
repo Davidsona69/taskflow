@@ -35,6 +35,10 @@ ingress:
 # Needs the Prometheus operator in the cluster. tracesTo is where the API sends its traces; empty sends none.
 monitoring: { enabled: false, tracesTo: "" }
 
+# true: the database user and password come from Vault, as a file, and change without a restart.
+# false: they come from the Kubernetes Secret below.
+vault: { enabled: false, role: taskflow, path: secret/data/taskflow/db, refresh: 10s }
+
 # The Secret must already exist in the namespace. The chart only knows its name, never its contents.
 database: { secretName: db-credentials, host: postgres, poolSize: 5 }
 redis: { url: "redis://redis:6379/0" }

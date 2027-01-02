@@ -1,0 +1,6 @@
+# Accepted weaknesses. Each one needs a reason and an end date. After that date it blocks again, by itself.
+# Example:
+#   - id: CVE-2026-00000
+#     statement: We never call the affected function. Approved by David.
+#     expired_at: 2027-02-01
+vulnerabilities: []

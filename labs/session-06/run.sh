@@ -44,7 +44,7 @@ disruption() {
   kubectl taint nodes taskflow-control-plane node-role.kubernetes.io/control-plane:NoSchedule- >/dev/null 2>&1 || true
   drain_both first "PodDisruptionBudget only; the database moves with its node"
   pin='{"spec":{"template":{"spec":{"nodeSelector":{"kubernetes.io/hostname":"taskflow-control-plane"}}}}}'
-  quiet kubectl delete statefulset/postgres pvc/data-postgres-0; quiet kubectl apply -f deploy/base/datastores.yaml
+  quiet kubectl delete statefulset/postgres pvc/data-postgres-0; quiet scripts/create-secrets.sh; quiet kubectl apply -f deploy/base/datastores.yaml
   quiet kubectl patch statefulset postgres -p "$pin"; quiet kubectl delete pod postgres-0 --ignore-not-found
   sleep 5; quiet kubectl delete pvc/data-postgres-0 --ignore-not-found --wait=false; quiet kubectl delete pod postgres-0 --ignore-not-found
   quiet kubectl patch deployment redis -p "$pin"

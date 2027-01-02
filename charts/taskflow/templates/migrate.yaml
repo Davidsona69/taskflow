@@ -1,6 +1,14 @@
 # Two jobs around every release. "before" adds what the new version needs, while the old one is still serving. If
 # it fails, for example because the database can't be reached with the new settings, Helm stops here and the running
 # version is never touched (an action from the game day, Session 12). "after" removes what no copy uses any more.
+# The first job runs before the chart's other objects exist, so it brings its own identity. It has no permissions.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-migrate
+  labels: {{- include "taskflow.labels" . | nindent 4 }}
+  annotations: { helm.sh/hook: "pre-install,pre-upgrade", helm.sh/hook-weight: "-1", helm.sh/hook-delete-policy: before-hook-creation }
+automountServiceAccountToken: false
 {{- range $when, $hooks := dict "before" "pre-install,pre-upgrade" "after" "post-install,post-upgrade" }}
 {{- with $ }}
 ---
@@ -18,8 +26,14 @@ spec:
   template:
     metadata:
       labels: { app: taskflow-job }
+      {{- if .Values.vault.enabled }}
+      annotations:
+        {{- include "taskflow.vault" . | nindent 8 }}
+        vault.hashicorp.com/agent-pre-populate-only: "true" # fetch once and stop, or the job would never end
+      {{- end }}
     spec:
       restartPolicy: Never
+      serviceAccountName: {{ .Release.Name }}-migrate
       automountServiceAccountToken: false
       securityContext: {{- include "taskflow.podSecurity" . | nindent 8 }}
       containers:
@@ -27,9 +41,10 @@ spec:
           image: {{ include "taskflow.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["python", "-m", "src.migrate", {{ $when | quote }}]
-          envFrom: [{ secretRef: { name: {{ .Values.database.secretName }} } }]
+          {{- include "taskflow.envFrom" . | nindent 10 }}
           env: {{- include "taskflow.env" . | nindent 12 }}
           securityContext: {{- include "taskflow.containerSecurity" . | nindent 12 }}
           resources: {{- toYaml .Values.worker.resources | nindent 12 }}
+      {{- include "taskflow.vaultVolumes" . | nindent 6 }}
 {{- end }}
 {{- end }}

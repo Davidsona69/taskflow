@@ -112,7 +112,7 @@ queue() {
 }
 
 preflight() { # the action from scenario 5, shown to work
-  cluster_up; quiet kubectl apply -f deploy/base/datastores.yaml; quiet kubectl rollout status statefulset/postgres --timeout=180s
+  cluster_up; quiet scripts/create-secrets.sh; quiet kubectl apply -f deploy/base/datastores.yaml; quiet kubectl rollout status statefulset/postgres --timeout=180s
   install() { helm upgrade --install taskflow charts/taskflow --set image.repository=taskflow --set ingress.enabled=false --atomic --timeout 3m "$@"; }
   quiet install; before=$(kubectl get pods -l app=taskflow -o name | sort | sha256sum)
   say "## The action from scenario 5: refuse a release that can't reach its database"; say ""

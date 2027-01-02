@@ -12,19 +12,16 @@ from fastapi.responses import JSONResponse
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.psycopg2 import Psycopg2Instrumentor
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from psycopg2.pool import PoolError, ThreadedConnectionPool
+from psycopg2.pool import PoolError
 from pydantic import BaseModel
 
-from src import telemetry
+from src import database, telemetry
 
 telemetry.set_up("taskflow-api")
 # One span for each SQL statement. The check looks for "psycopg2", and ours is called "psycopg2-binary".
 Psycopg2Instrumentor().instrument(skip_dep_check=True)
 log = logging.getLogger("taskflow")
 
-DSN = os.environ.get(
-    "DATABASE_URL", "postgresql://taskflow:taskflow@localhost:5440/taskflow"
-)
 VERSION = os.getenv("APP_VERSION", "dev")
 
 app = FastAPI(title="TaskFlow", version=VERSION)
@@ -32,7 +29,7 @@ app.middleware("http")(telemetry.measure_requests)
 FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz,readyz,metrics")
 POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "10"))
 POOL_WAIT_SECONDS = 5
-pool: ThreadedConnectionPool | None = None
+pool: database.Pool | None = None
 # The pool raises an error when every connection is busy. The semaphore makes requests wait their turn.
 free_connections = BoundedSemaphore(POOL_SIZE)
 queue = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
@@ -72,9 +69,7 @@ def startup() -> None:
     global pool
     for attempt in range(10):
         try:
-            # Without a limit, a connection to a database that is gone hangs for minutes, and the log only
-            # says that every connection is busy (game day, scenario 1).
-            pool = ThreadedConnectionPool(1, POOL_SIZE, DSN, connect_timeout=3)
+            pool = database.Pool(POOL_SIZE)
             with cursor() as cur:
                 cur.execute("SELECT 1")  # src/migrate.py makes the tables
             log.info(json.dumps({"event": "db_connected", "attempt": attempt}))

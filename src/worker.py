@@ -14,14 +14,11 @@ import psycopg2
 import redis
 from prometheus_client import start_http_server
 
-from src import telemetry
+from src import database, telemetry
 
 telemetry.set_up("taskflow-worker")
 log = logging.getLogger("worker")
 
-DSN = os.environ.get(
-    "DATABASE_URL", "postgresql://taskflow:taskflow@localhost:5440/taskflow"
-)
 QUEUE = "tasks:complete"
 DEAD_LETTERS = "tasks:dead"
 MAX_RETRIES = 3
@@ -39,7 +36,7 @@ stopping = False
 
 
 def process(payload: dict) -> None:
-    conn = psycopg2.connect(DSN, connect_timeout=3)
+    conn = database.connect()
     try:
         with conn, conn.cursor() as cur:
             cur.execute("UPDATE tasks SET done = true WHERE id = %s", (payload["id"],))
