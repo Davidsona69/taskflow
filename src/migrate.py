@@ -84,9 +84,17 @@ def run(when: str, dsn: str) -> list[str]:
     return applied
 
 
+def main(arguments: list[str]) -> None:
+    if arguments not in (["before"], ["after"]):
+        sys.exit(__doc__)
+    # "Nothing to do" and "I can't find anything" look the same from here on. An image without its scripts has to stop
+    # the release before the version that is running is touched.
+    if not any(MIGRATIONS.glob("*.sql")):
+        sys.exit(f"There are no scripts in {MIGRATIONS}. This image is incomplete.")
+    run(arguments[0], database.dsn())
+    log.info(json.dumps({"event": "database_up_to_date", "when": arguments[0]}))
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    if sys.argv[1:] not in (["before"], ["after"]):
-        sys.exit(__doc__)
-    run(sys.argv[1], database.dsn())
-    log.info(json.dumps({"event": "database_up_to_date", "when": sys.argv[1]}))
+    main(sys.argv[1:])
