@@ -46,7 +46,11 @@ WANTED = {
     "AmazonElastiCache": [
         (
             "Redis cache.t4g.small",
-            {"instanceType": "cache.t4g.small", "cacheEngine": "Redis"},
+            {
+                "instanceType": "cache.t4g.small",
+                "cacheEngine": "Redis",
+                "usagetype": "EU-NodeUsage:cache.t4g.small",
+            },
         )
     ],
     "AWSELB": [
