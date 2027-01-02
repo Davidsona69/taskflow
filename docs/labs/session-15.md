@@ -78,7 +78,13 @@ Without the canary, the bad release would have reached everybody, and about 2,30
 
 So we read the source code of Argo CD 3.6.7. A running sync keeps its own copy of the application's settings. `refresh` only forgets the commit number, and not that copy. Our version is written in those settings, so every retry used the bad one again. After the last retry, Argo CD gives up on the bad version and takes a different one at once. So the real repair is to **allow three retries instead of ten**:
 
-REPAIR_TABLE
+| After a bad release was stopped | The repair began | Everything was well |
+|---|---|---|
+| Ten retries | | after 543 s |
+| Three retries, repaired in the same second | after 170 s | after 197 s |
+| Three retries, repaired two minutes later | after 51 s | after 76 s |
+
+A person needs longer than two minutes to notice, decide and write the repair. So in real life, there is hardly any waiting left. The very first installation, for which the retries were meant, needed one of them.
 
 **The alarm had the wrong word.** "A release was stopped" never rang. On the screen, Argo Rollouts calls that state `Degraded`. In its numbers for Prometheus, the same program calls it `Abort`. Our test for the alarm had been green all along, because we had put the same wrong word into its made-up numbers. Both are corrected. In the next run, it rang for a real stopped release.
 
