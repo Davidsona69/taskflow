@@ -1,0 +1,17 @@
+# For a local cluster: cert-manager signs the certificate itself. Browsers don't trust it, but asking for,
+# storing and renewing certificates works exactly as it does with a real authority.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: { name: selfsigned }
+spec: { selfSigned: {} }
+---
+# For a cluster that the internet can reach. Let's Encrypt must be able to fetch a file from our hostname.
+# An email address is optional. Add one in the cluster if you want to hear about problems, not in this public file.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: { name: letsencrypt-staging }
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: { name: letsencrypt-staging-key }
+    solvers: [{ http01: { ingress: { ingressClassName: nginx } } }]
