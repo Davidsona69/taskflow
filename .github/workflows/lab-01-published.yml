@@ -1,0 +1,29 @@
+# TC 1.3: the published images before, during and after the bad commit. Only on this branch.
+name: lab 01 published images
+on:
+  push: { branches: [lab/session-01] }
+permissions:
+  contents: read
+jobs:
+  image:
+    name: ${{ matrix.what }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ what: before, sha: 2c4140e34140efa00c87fcfe22f2b22aa2bb57b0 }, { what: bad, sha: 7a0498b9d3a54b97b2a4f2f6b08f9cedbe0e0c07 }, { what: reverted, sha: 6eadfe19470bddb6a2f99d9ac15d1d74fd281f2f }] }
+    env: { IMAGE: "ghcr.io/davidsona69/taskflow:${{ matrix.sha }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Wait until it is published
+        run: for i in $(seq 40); do docker pull -q "$IMAGE" && exit 0; sleep 10; done; exit 1
+      - name: Who made it?
+        run: |
+          docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' | jq '{digest, platforms: [.manifests[].platform | select(.os != "unknown") | .os + "/" + .architecture]}'
+          digest=$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' | jq -r .digest)
+          cosign verify "ghcr.io/davidsona69/taskflow@$digest" --certificate-identity https://github.com/Davidsona69/taskflow/.github/workflows/ci.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com -o json | jq '.[0].optional | {Subject, githubWorkflowSha, githubWorkflowTrigger}'
+          cosign verify-attestation "ghcr.io/davidsona69/taskflow@$digest" --type cyclonedx --certificate-identity https://github.com/Davidsona69/taskflow/.github/workflows/ci.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com 2>/dev/null | jq -r '.payload' | base64 -d | jq '{parts: (.predicate.components | length)}'
+      - name: Does it work?
+        run: scripts/start_image.sh "$IMAGE"
