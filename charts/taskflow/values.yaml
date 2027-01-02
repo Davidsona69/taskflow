@@ -35,6 +35,19 @@ ingress:
 # Needs the Prometheus operator in the cluster. tracesTo is where the API sends its traces; empty sends none.
 monitoring: { enabled: false, tracesTo: "" }
 
+# A release reaches a few users first, and is undone by itself when they get errors or slow answers.
+# Needs Argo Rollouts, ingress-nginx and Prometheus in the cluster, and Argo CD to install it: Helm doesn't wait for a
+# canary, so it would remove old database columns while most users are still on the old version.
+canary:
+  enabled: false
+  weights: [10, 30, 60] # percent of the users
+  pause: 5m # after each step
+  interval: 1m # how often the numbers are checked
+  window: 2m # the stretch of time each check looks at
+  maxFailed: 0.01 # 1% of the requests
+  maxSeconds: 0.5 # for 99% of the requests. Normal is well below 0.25
+  prometheus: http://monitoring-kube-prometheus-prometheus.monitoring:9090
+
 # true: the database user and password come from Vault, as a file, and change without a restart.
 # false: they come from the Kubernetes Secret below.
 vault: { enabled: false, role: taskflow, path: secret/data/taskflow/db, refresh: 10s }
