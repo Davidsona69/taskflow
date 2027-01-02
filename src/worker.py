@@ -39,7 +39,7 @@ stopping = False
 
 
 def process(payload: dict) -> None:
-    conn = psycopg2.connect(DSN)
+    conn = psycopg2.connect(DSN, connect_timeout=3)
     try:
         with conn, conn.cursor() as cur:
             cur.execute("UPDATE tasks SET done = true WHERE id = %s", (payload["id"],))

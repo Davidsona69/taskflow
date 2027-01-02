@@ -1,0 +1,85 @@
+# Alerts that someone should act on. "page" wakes a person up, "ticket" waits for working hours.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: taskflow
+  labels: { release: monitoring }
+spec:
+  groups:
+    - name: taskflow.sli
+      interval: 30s
+      rules: # the share of requests that failed. "or vector(0)": no errors means 0, not "no answer"
+        - { record: "job:slo_error_ratio:rate5m", expr: '(sum(rate(http_requests_total{status=~"5.."}[5m])) or vector(0)) / sum(rate(http_requests_total[5m]))' }
+        - { record: "job:slo_error_ratio:rate1h", expr: '(sum(rate(http_requests_total{status=~"5.."}[1h])) or vector(0)) / sum(rate(http_requests_total[1h]))' }
+        - { record: "job:slo_error_ratio:rate6h", expr: '(sum(rate(http_requests_total{status=~"5.."}[6h])) or vector(0)) / sum(rate(http_requests_total[6h]))' }
+        # the share of task lists that took longer than 250 ms
+        - { record: "job:slo_slow_ratio:rate5m", expr: '1 - sum(rate(http_request_duration_seconds_bucket{route="/tasks",method="GET",le="0.25"}[5m])) / sum(rate(http_request_duration_seconds_count{route="/tasks",method="GET"}[5m]))' }
+        - { record: "job:slo_slow_ratio:rate1h", expr: '1 - sum(rate(http_request_duration_seconds_bucket{route="/tasks",method="GET",le="0.25"}[1h])) / sum(rate(http_request_duration_seconds_count{route="/tasks",method="GET"}[1h]))' }
+
+    - name: taskflow.pages
+      rules:
+        # 14.4 times too fast: a 30-day budget would be gone in about two days. Two windows: the short one reacts
+        # quickly and stops quickly, the long one keeps a brief spike from waking anyone.
+        - alert: ErrorBudgetBurnFast
+          expr: 'job:slo_error_ratio:rate5m > 14.4 * 0.001 and job:slo_error_ratio:rate1h > 14.4 * 0.001'
+          for: 2m
+          labels: { severity: page, team: taskflow }
+          annotations:
+            summary: "{{ $value | humanizePercentage }} of requests are failing"
+            runbook_url: "https://github.com/Davidsona69/taskflow/blob/main/docs/runbooks/slo-burn.md"
+        - alert: TooManySlowRequests
+          expr: 'job:slo_slow_ratio:rate5m > 14.4 * 0.01 and job:slo_slow_ratio:rate1h > 14.4 * 0.01'
+          for: 2m
+          labels: { severity: page, team: taskflow }
+          annotations:
+            summary: "{{ $value | humanizePercentage }} of task lists take longer than 250 ms"
+            runbook_url: "https://github.com/Davidsona69/taskflow/blob/main/docs/runbooks/slo-burn.md"
+        # Without a ready copy the API receives no requests, so it counts no errors, and the alerts above stay silent.
+        - alert: NobodyIsServing
+          expr: 'kube_deployment_status_replicas_available{deployment="taskflow"} == 0'
+          for: 1m
+          labels: { severity: page, team: taskflow }
+          annotations:
+            summary: "No copy of the API can serve. Every user gets an error"
+            runbook_url: "https://github.com/Davidsona69/taskflow/blob/main/docs/runbooks/slo-burn.md"
+        # Seen from outside, as a user does: through the ingress, with HTTPS.
+        - alert: CertificateInvalid
+          expr: 'probe_ssl_earliest_cert_expiry - time() < 0'
+          for: 1m
+          labels: { severity: page, team: taskflow }
+          annotations:
+            summary: "The certificate users receive has expired"
+            runbook_url: "https://github.com/Davidsona69/taskflow/blob/main/docs/runbooks/certificate.md"
+
+    - name: taskflow.tickets
+      rules:
+        - alert: ErrorBudgetBurnSlow # the budget would be gone in five days
+          expr: 'job:slo_error_ratio:rate1h > 6 * 0.001 and job:slo_error_ratio:rate6h > 6 * 0.001'
+          for: 15m
+          labels: { severity: ticket, team: taskflow }
+          annotations: { summary: "{{ $value | humanizePercentage }} of requests have been failing for a while" }
+        - alert: NewCopiesDoNotStart
+          expr: 'kube_deployment_status_replicas_unavailable{deployment=~"taskflow.*"} > 0'
+          for: 3m
+          labels: { severity: ticket, team: taskflow }
+          annotations: { summary: "{{ $value }} copies of {{ $labels.deployment }} have not become ready. Users are still served by the old ones" }
+        - alert: KilledForMemory
+          expr: 'kube_pod_container_status_last_terminated_reason{reason="OOMKilled",container=~"api|worker"} == 1 and on (namespace, pod, container) increase(kube_pod_container_status_restarts_total[10m]) > 0'
+          labels: { severity: ticket, team: taskflow }
+          annotations: { summary: "{{ $labels.pod }} used more memory than it may" }
+        # One worker clears about 100 messages a second, so 3,000 waiting means a user waits about 30 seconds.
+        - alert: QueueTooDeep
+          expr: 'max(taskflow_queue_depth) > 3000 or on () (kube_deployment_status_replicas_available{deployment="taskflow-worker"} == 0)'
+          for: 1m
+          labels: { severity: ticket, team: taskflow }
+          annotations: { summary: "Completed tasks are waiting longer than 30 seconds, or no worker is running" }
+        - alert: DeadLettersGrowing
+          expr: 'max(delta(taskflow_dead_letters[15m])) > 10'
+          for: 5m
+          labels: { severity: ticket, team: taskflow }
+          annotations: { summary: "Workers gave up on {{ $value | humanize }} messages in 15 minutes" }
+        - alert: NodeCpuSaturated
+          expr: 'max by (instance) (rate(node_pressure_cpu_waiting_seconds_total[2m])) > 0.5'
+          for: 3m
+          labels: { severity: ticket, team: taskflow }
+          annotations: { summary: "Work on {{ $labels.instance }} waits for the CPU more than half of the time" }
