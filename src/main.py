@@ -121,7 +121,7 @@ def list_tasks(
     """The newest tasks first. For the next page, pass the last id you received as `before`."""
     with cursor() as cur:
         cur.execute(
-            "SELECT id, title, done FROM tasks"
+            "SELECT id, name, done FROM tasks"
             " WHERE (%(done)s::boolean IS NULL OR done = %(done)s)"
             " AND (%(before)s::integer IS NULL OR id < %(before)s)"
             " ORDER BY id DESC LIMIT %(limit)s",
