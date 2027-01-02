@@ -1,6 +1,7 @@
 """Where the database is, and the user and password that are valid right now."""
 
 import os
+import select
 from pathlib import Path
 
 import psycopg2
@@ -26,15 +27,33 @@ def connect():
 
 
 class Pool(ThreadedConnectionPool):
-    """A pool that follows a change of user without a restart."""
+    """Connections that stay open, and that follow a change of user without a restart.
 
-    def __init__(self, largest: int):
-        super().__init__(1, largest, dsn(), connect_timeout=CONNECT_TIMEOUT)
+    The chaos test (TC 12.3) put the database 200 ms away, and most requests failed. Two things were wrong:
+    - psycopg2 keeps only its *smallest* number of connections open and closes the others after every use. Ours was
+      1, so nearly every request opened a new one, which takes many trips to the database and back.
+    - It sends BEGIN and COMMIT around every question, each a trip of its own. Our requests send one statement, and
+      PostgreSQL already treats one statement as all or nothing.
+    """
+
+    def __init__(self, size: int):
+        super().__init__(size, size, dsn(), connect_timeout=CONNECT_TIMEOUT)
 
     def _connect(self, key=None):
         self._args = (dsn(),)
-        return super()._connect(key)
+        conn = super()._connect(key)
+        conn.autocommit = True
+        return conn
 
-    def putconn(self, conn, key=None, close=False):
-        old_user = not conn.closed and conn.info.user != parse_dsn(dsn()).get("user")
-        super().putconn(conn, key, close or old_user)
+    def getconn(self, key=None):
+        conn = super().getconn(key)
+        for _ in range(self.maxconn):
+            # The database never speaks first. If there is something to read, it has hung up, for example because it
+            # was restarted. This looks at our own machine only, so it costs no trip.
+            hung_up = select.select([conn], [], [], 0)[0]
+            old_user = conn.info.user != parse_dsn(dsn()).get("user")
+            if not hung_up and not old_user:
+                break
+            super().putconn(conn, key, close=True)
+            conn = super().getconn(key)
+        return conn
